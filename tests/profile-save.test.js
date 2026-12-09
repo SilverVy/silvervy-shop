@@ -10,17 +10,17 @@ test('profile keeps omitted values, explicitly clears optional fields and valida
         bodyMeasurements: { weightKg: 85, inseamCm: 80 },
         update: async data => { user.bodyMeasurements = data.bodyMeasurements; saved.push(structuredClone(data.bodyMeasurements)); }
     };
-    const body = { heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88, shoulderCm: '36.5', armLengthCm: '54.5', handLengthCm: '17.2' };
+    const body = { heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88, shoulderCm: '36.5', armLengthCm: '54.5', handLengthCm: '17.2', upperArmCm: '30.5' };
     const res = response();
     await updateProfile({ user, body }, res);
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(saved[0], { weightKg: 85, inseamCm: 80, ...body, shoulderCm: 36.5, armLengthCm: 54.5, handLengthCm: 17.2 });
-    for (const key of ['shoulderCm', 'armLengthCm', 'handLengthCm']) {
+    assert.deepEqual(saved[0], { weightKg: 85, inseamCm: 80, ...body, shoulderCm: 36.5, armLengthCm: 54.5, handLengthCm: 17.2, upperArmCm: 30.5 });
+    for (const key of ['shoulderCm', 'armLengthCm', 'handLengthCm', 'upperArmCm']) {
         const invalid = response();
         await updateProfile({ user, body: { ...body, [key]: -1 } }, invalid);
         assert.equal(invalid.statusCode, 400);
     }
-    await updateProfile({ user, body: { heightCm: 165, shoulderCm: '', armLengthCm: null, handLengthCm: '' } }, response());
+    await updateProfile({ user, body: { heightCm: 165, shoulderCm: '', armLengthCm: null, handLengthCm: '', upperArmCm: '' } }, response());
     assert.deepEqual(saved[1], { weightKg: 85, inseamCm: 80, heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88 });
     assert.equal(saved.length, 2);
 });

@@ -8,7 +8,8 @@ async function main() {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    let profile = { chestCm: 100, waistCm: 84, hipCm: 100, heightCm: 178, inseamCm: 80, shoulderCm: 36, armLengthCm: 54, handLengthCm: 17 };
+    let profile = { chestCm: 100, waistCm: 84, hipCm: 100, heightCm: 178, inseamCm: 80,
+        shoulderCm: 36, armLengthCm: 54, handLengthCm: 17, upperArmCm: 32 };
     let status = 200;
     await context.addInitScript(() => {
         localStorage.setItem('token', 'isolated-browser-fixture');
@@ -29,7 +30,9 @@ async function main() {
         await page.goto(`${base}/fitting.html?product=shirt`, { waitUntil: 'networkidle' });
         assert.equal(await page.locator('[name="chestCm"]').inputValue(), '100');
         assert.equal(await page.locator('[name="heightCm"]').inputValue(), '178');
-        for (const key of ['shoulderCm', 'armLengthCm', 'handLengthCm']) assert.equal(await page.locator(`[name="${key}"]`).inputValue(), String(profile[key]));
+        for (const key of ['shoulderCm', 'armLengthCm', 'handLengthCm', 'upperArmCm']) {
+            assert.equal(await page.locator(`[name="${key}"]`).inputValue(), String(profile[key]));
+        }
         await page.locator('[name="armLengthCm"]').fill('55.5');
         await page.locator('[name="chestCm"]').fill('105');
         profile = { ...profile, chestCm: 99, waistCm: 82 };
@@ -37,9 +40,9 @@ async function main() {
         await page.waitForFunction(() => document.querySelector('[name=waistCm]').value === '82');
         assert.equal(await page.locator('[name="chestCm"]').inputValue(), '105', 'background profile loading must preserve current edits');
         assert.equal(await page.locator('[name="armLengthCm"]').inputValue(), '55.5');
-        assert.match(await page.locator('#photoRequestMeta').textContent(), /рука 55.5/);
+        assert.match(await page.locator('#photoRequestMeta').textContent(), /Используются мерки из этой формы/);
         assert.match(await page.locator('.sv-sleeve-summary').textContent(), /кисти/);
-        assert.match(await page.locator('#photoRequestMeta').textContent(), /105/);
+        assert.match(await page.locator('#photoRequestMeta').textContent(), /размер M/);
         await page.locator('#importProfile').click();
         await page.waitForFunction(() => document.querySelector('[name=chestCm]').value === '99');
         assert.equal(await page.locator('[name="armLengthCm"]').inputValue(), '54');
@@ -58,7 +61,7 @@ async function main() {
         const account = page.locator('#bodyMeasurementsForm');
         await account.waitFor();
         for (const [key, value] of Object.entries({ heightCm: '165', chestCm: '82', waistCm: '64', hipCm: '88',
-            shoulderCm: '36.5', armLengthCm: '54.5', handLengthCm: '17.2' })) {
+            shoulderCm: '36.5', armLengthCm: '54.5', handLengthCm: '17.2', upperArmCm: '30.5' })) {
             await account.locator(`[name="${key}"]`).fill(value);
         }
         await account.locator('button[type=submit]').click();
@@ -66,13 +69,18 @@ async function main() {
         assert.equal(Number(saved.armLengthCm), 54.5);
         assert.equal(Number(saved.shoulderCm), 36.5);
         assert.equal(Number(saved.handLengthCm), 17.2);
+        assert.equal(Number(saved.upperArmCm), 30.5);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         await page.goto(`${base}/fitting.html?product=shirt&size=XL`, { waitUntil: 'networkidle' });
         await page.locator('#importProfile').click();
         await page.waitForFunction(() => document.querySelector('[name=armLengthCm]').value === '54.5');
         assert.equal(await page.locator('[name=shoulderCm]').inputValue(), '36.5');
         assert.equal(await page.locator('[name=handLengthCm]').inputValue(), '17.2');
-        assert.match(await page.locator('.sv-sleeve-summary').textContent(), /всю кисть/);
+        assert.equal(await page.locator('[name=upperArmCm]').inputValue(), '30.5');
+        await page.locator('#showFigureModel').check();
+        assert.ok(await page.locator('#schematicCanvas .svs-has-person .svs-person-torso').count(),
+            'the saved upper-arm circumference must reach and render the fitting figure');
+        assert.match(await page.locator('.sv-sleeve-summary').textContent(), /Манжета закрывает около \d+% кисти/);
         await page.locator('#bodyForm').screenshot({ path: 'generated-artifacts/arm-fields-mobile.jpg' });
         await page.locator('.sv-sleeve-summary').screenshot({ path: 'generated-artifacts/arm-summary-mobile.jpg' });
         await page.setViewportSize({ width: 1280, height: 1000 });
@@ -82,7 +90,7 @@ async function main() {
         await page.waitForFunction(() => document.querySelector('[name=armLengthCm]').value === '');
         assert.match(await page.locator('.sv-sleeve-summary').textContent(), /укажите/);
         assert.deepEqual(errors, []);
-        console.log('Profile browser fixture passed: account save, new optional fields, full-hand XL estimate, current edits win, old profiles, errors and mobile.');
+        console.log('Profile browser fixture passed: account save including upper-arm circumference, fitting prefill and figure overlay, XL hand-coverage estimate, current edits win, old profiles, errors and mobile.');
     } finally { await context.close(); await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

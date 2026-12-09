@@ -57,6 +57,8 @@ document.addEventListener('DOMContentLoaded', function() {
                             <small>От плечевой точки через слегка согнутый локоть до запястья. Здесь и в лаборатории используйте одну методику.</small>
                             <label>Длина кисти, см · необязательно<input name="handLengthCm" type="number" min="${measurementLimits.handLengthCm[0]}" max="${measurementLimits.handLengthCm[1]}" step="0.1"></label>
                             <small>От запястья до конца среднего пальца, а не только длина ладони.</small>
+                            <label>Обхват верхней части руки, см · необязательно<input name="upperArmCm" type="number" min="${measurementLimits.upperArmCm[0]}" max="${measurementLimits.upperArmCm[1]}" step="0.1"></label>
+                            <small>Измерьте самую широкую часть руки, не затягивая ленту.</small>
                             <button type="submit" class="cta-button">Сохранить параметры</button>
                             <span id="measurementsStatus" role="status"></span>
                         </form>

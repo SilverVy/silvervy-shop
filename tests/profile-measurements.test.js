@@ -11,4 +11,5 @@ test('profile prefills laboratory but never replaces currently edited values', (
     assert.equal(arm.armLengthCm, '56');
     assert.equal(arm.shoulderCm, '36');
     assert.equal(arm.handLengthCm, '17');
+assert.equal(mergeProfile({}, { upperArmCm: 31 }).upperArmCm, '31');
 });
