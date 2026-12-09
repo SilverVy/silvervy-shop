@@ -69,6 +69,8 @@ async function prepareSizeInputs(person, garmentBuffer, assessment, calibration)
             sleeves: guide.sleeves,
             projectedChestPx: Math.round(guide.projectedChestPx), pxPerCm: Math.round(guide.pxPerCm * 100) / 100,
             hemClearanceCm: Math.round(guide.hemClearanceCm * 10) / 10,
+            hemHipOffsetCm: Math.round(guide.hemHipOffsetCm * 10) / 10,
+            hemWaistOffsetCm: Math.round(guide.hemWaistOffsetCm * 10) / 10,
             measurements: { ...assessment.measurements }, garmentMeasurements: { ...assessment.garment },
             warnings: guide.warnings
         }

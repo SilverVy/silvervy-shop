@@ -2,6 +2,7 @@
   'use strict';
   const catalog = window.SilverVyCatalog;
   const fit = window.SilverVyFit;
+  const upperSchematic = window.SilverVyUpperSchematic;
   const byId = id => document.getElementById(id);
   if (!catalog || !fit || !byId('bodyForm')) return;
   const apiReady = window.SilverVyApiReady ||= import('./api-client.js').then(() => window.SilverVyApi);
@@ -18,6 +19,7 @@
   const params = new URLSearchParams(location.search);
   let product = catalog.getProduct(params.get('product')) || products[0];
   let selectedSize = params.get('size') || 'M';
+  let showPersonModel = false;
   let latestFit = null;
   let requestVersion = 0;
   let serviceStatus = null;
@@ -33,8 +35,9 @@
     const input = form.elements.namedItem(key);
     if (input) { input.min = String(range[0]); input.max = String(range[1]); }
   }
-  const labels = { chestCm: 'Обхват груди', waistCm: 'Обхват талии', hipCm: 'Обхват бёдер', shoulderCm: 'Ширина плеч', lengthCm: 'Длина изделия', sleeveCm: 'Длина рукава', thighCm: 'Обхват бедра', inseamCm: 'Внутренний шов' };
-  const dimensionKeys = ['chestCm', 'waistCm', 'hipCm', 'shoulderCm', 'lengthCm', 'sleeveCm', 'thighCm', 'inseamCm'];
+  const labels = { chestCm: 'Обхват груди', waistCm: 'Обхват талии', hipCm: 'Обхват бёдер', shoulderCm: 'Ширина плеч', lengthCm: 'Длина изделия', sleeveCm: 'Длина рукава', sleeveUpperCm: 'Обхват рукава сверху', cuffCm: 'Обхват у манжеты', upperArmCm: 'Обхват верхней части руки', thighCm: 'Обхват бедра', inseamCm: 'Длина ноги по внутреннему шву' };
+  const dimensionKeys = ['chestCm', 'waistCm', 'hipCm', 'shoulderCm', 'lengthCm', 'sleeveCm', 'sleeveUpperCm', 'cuffCm', 'thighCm', 'inseamCm'];
+  const figureRequiredKeys = new Set(upperSchematic?.REQUIRED || []);
   const statusText = { tight: 'Меньше мерки', close: 'Плотнее желаемого', intended: 'Подходит', loose: 'Свободнее желаемого', unknown: 'Нет данных' };
   const calibration = window.SilverVyPhotoCalibration(byId('photoCalibration'), {
     getContext: () => ({ product, garment: product.sizes.find(row => row.size === selectedSize), body: bodyValues() }),
@@ -59,6 +62,9 @@
   }
   function bodyValues() {
     return Object.fromEntries(bodyKeys.map(key => [key, form.elements[key].value]));
+  }
+  function selectedPreference() {
+    return form.querySelector('input[name="preference"]:checked')?.value || 'intended';
   }
   function saveBody() {
     try { sessionStorage.setItem(storedKey, JSON.stringify({ owner: owner(), values: bodyValues(), editedKeys: [...editedKeys] })); } catch { /* session storage may be unavailable */ }
@@ -144,12 +150,26 @@
       error.textContent = message;
     });
   }
+  function syncFigureRequirements() {
+    for (const key of figureRequiredKeys) {
+      const input = form.elements.namedItem(key);
+      if (!input) continue;
+      const required = showPersonModel;
+      input.required = required;
+      input.setAttribute('aria-required', required ? 'true' : 'false');
+      const optionalLabel = input.closest('label')?.querySelector('span em');
+      if (optionalLabel) optionalLabel.textContent = required ? 'обязательно для фигуры' : 'необязательно';
+    }
+  }
   function evaluateNow() {
-    const preference = form.elements.preference.value;
+    syncFigureRequirements();
+    const preference = selectedPreference();
     latestFit = fit.evaluate(product, bodyValues(), preference);
     renderSizePicker();
     updateGenerationGuard();
-    renderErrors(latestFit.errors);
+    const figureErrors = showPersonModel && product.category === 'tops' && upperSchematic
+      ? upperSchematic.validateFigure(bodyValues()).errors : {};
+    renderErrors({ ...latestFit.errors, ...figureErrors });
     renderRecommendation(latestFit);
     renderWarnings(latestFit.warnings || []);
     renderComparison(latestFit);
@@ -185,15 +205,16 @@
       if (product.sizes.some(row => Number.isFinite(row[key]))) {
         dataRows.push(`<tr><th>${labels[key] || key}, см</th>${result.rows.map(row => `<td>${Number.isFinite(row.garment[key]) ? row.garment[key].toFixed(1) : '—'}</td>`).join('')}</tr>`);
       }
-      const checkRow = result.rows[0]?.checks.find(check => check.key === key);
+      const checkKey = key === 'sleeveUpperCm' ? 'upperArmCm' : key;
+      const checkRow = result.rows[0]?.checks.find(check => check.key === checkKey);
       if (checkRow) {
         const bodyValue = checkRow.bodyCm;
         dataRows.push(`<tr class="ease-row"><th>Тело: ${labels[key] || key}, см</th>${result.rows.map(row => {
-          const check = row.checks.find(item => item.key === key);
+          const check = row.checks.find(item => item.key === checkKey);
           return `<td>${check?.bodyCm?.toFixed(1) ?? bodyValue?.toFixed(1) ?? '—'}</td>`;
         }).join('')}</tr>`);
         dataRows.push(`<tr><th>Прибавка: ${labels[key] || key}, см</th>${result.rows.map(row => {
-          const check = row.checks.find(item => item.key === key);
+          const check = row.checks.find(item => item.key === checkKey);
           if (!check || check.easeCm === null) return '<td>—</td>';
           return `<td><strong>${check.easeCm > 0 ? '+' : ''}${check.easeCm.toFixed(1)}</strong><br><span class="status-tag ${check.status}">${statusText[check.status]}</span><br><small>цель ${check.target[0]}–${check.target[1]}</small></td>`;
         }).join('')}</tr>`);
@@ -204,8 +225,12 @@
     }
     if (product.category === 'tops') {
       const number = value => value == null ? 'не оценивается' : value.toFixed(1);
-      dataRows.push(`<tr><th>Смещение плеча, см</th>${result.rows.map(row => `<td>${number(row.sleeve.shoulderDropCm)}</td>`).join('')}</tr>`);
-      dataRows.push(`<tr><th>Манжета относительно запястья, см<br><small>+ за запястьем; − выше него</small></th>${result.rows.map(row => `<td>${number(row.sleeve.cuffOffsetCm)}</td>`).join('')}</tr>`);
+      if (product.sleeveFit?.lengthMode === 'short') {
+        dataRows.push(`<tr><th>Край короткого рукава от плечевой точки, см</th>${result.rows.map(row => `<td>${number(row.sleeve.effectiveSleeveCm)}</td>`).join('')}</tr>`);
+      } else {
+        dataRows.push(`<tr><th>Спуск плечевого шва, см</th>${result.rows.map(row => `<td>${number(row.sleeve.shoulderDropCm)}</td>`).join('')}</tr>`);
+        dataRows.push(`<tr><th>Манжета относительно запястья, см<br><small>+ за запястьем; − выше него</small></th>${result.rows.map(row => `<td>${number(row.sleeve.cuffOffsetCm)}</td>`).join('')}</tr>`);
+      }
       dataRows.push(`<tr><th>Посадка рукава</th>${result.rows.map(row => `<td>${row.sleeve.label}</td>`).join('')}</tr>`);
     }
     const sizes = result.rows.map(row => `<th>${row.size}${row.size === result.recommendedSize ? '<br><small>ближайший*</small>' : ''}</th>`).join('');
@@ -218,11 +243,24 @@
     compare.innerHTML = `<table><thead><tr><th>Параметр</th>${sizes}</tr></thead><tbody>${dataRows.join('')}<tr class="selected"><th>Итог</th>${fitRows}</tr></tbody></table><p class="sv-note">Прибавка показывает разницу между вещью и вашими мерками. Отрицательное значение означает, что изделие уже.</p>`;
   }
   function renderSchematic(result) {
-    const rendered = window.SilverVySchematic.render({ product, size: selectedSize, result, body: bodyValues() });
+    const rendered = window.SilverVySchematic.render({ product, size: selectedSize, result, body: bodyValues(), showPersonModel });
     schematicCanvas.innerHTML = rendered.svg;
     const sleeve = result.rows?.find(row => row.size === selectedSize)?.sleeve;
-    schematicCopy.innerHTML = rendered.copy + (sleeve ? `<section class="sv-sleeve-summary"><h3>Посадка рукава · ${selectedSize}</h3><p>${sleeve.label}.</p>${sleeve.status === 'estimated' ? `<p>Смещение плеча: ${sleeve.shoulderDropCm.toFixed(1)} см · манжета: ${sleeve.cuffOffsetCm > 0 ? '+' : ''}${sleeve.cuffOffsetCm.toFixed(1)} см от запястья.</p><p class="sv-note">Сравните длину с фото: на модели рукав может выглядеть иначе.</p>` : '<p class="sv-note">Добавьте длину руки и ширину плеч, чтобы увидеть оценку рукава.</p>'}</section>` : '');
+    const sleeveDetails = product.sleeveFit?.lengthMode === 'short'
+      ? sleeve?.status === 'short'
+        ? '<p class="sv-note">Для короткого рукава сравнение с запястьем не применяется.</p>'
+        : '<p class="sv-note">Укажите ширину плеч, чтобы увидеть положение края рукава.</p>'
+      : sleeve?.status === 'estimated'
+        ? `<p>Спуск плечевого шва: ${sleeve.shoulderDropCm.toFixed(1)} см · манжета: ${sleeve.cuffOffsetCm > 0 ? '+' : ''}${sleeve.cuffOffsetCm.toFixed(1)} см от запястья.</p><p class="sv-note">Сравните длину с фото: схема не моделирует драпировку ткани.</p>`
+        : '<p class="sv-note">Добавьте длину руки и ширину плеч, чтобы увидеть оценку манжеты.</p>';
+    schematicCopy.innerHTML = rendered.copy + (sleeve ? `<section class="sv-sleeve-summary"><h3>Посадка рукава · ${selectedSize}</h3><p>${sleeve.label}.</p>${sleeveDetails}</section>` : '');
   }
+  schematicCopy.addEventListener('change', event => {
+    if (event.target.id !== 'showFigureModel') return;
+    showPersonModel = event.target.checked;
+    evaluateNow();
+    byId('showFigureModel')?.focus();
+  });
 
   renderProductOptions();
   const persisted = readStored();
@@ -245,6 +283,7 @@
   });
   productSelect.addEventListener('change', () => {
     product = catalog.getProduct(productSelect.value) || products[0];
+    if (product.category !== 'tops') showPersonModel = false;
     renderProductOptions();
     renderSizePicker();
     evaluateNow();
@@ -438,7 +477,7 @@
         signal: AbortSignal.timeout(300000),
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ personImage, productId: product.id, size: selectedSize, measurements,
-          preference: form.elements.preference.value, calibration: calibrationPayload })
+          preference: selectedPreference(), calibration: calibrationPayload })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {

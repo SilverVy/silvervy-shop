@@ -1,10 +1,11 @@
 (function (root, factory) {
   'use strict';
   const fit = typeof module === 'object' && module.exports ? require('./fit-engine') : root.SilverVyFit;
-  const api = factory(fit);
+  const upper = typeof module === 'object' && module.exports ? require('./fit-schematic-upper') : root.SilverVyUpperSchematic;
+  const api = factory(fit, upper);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SilverVySchematic = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (fit) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (fit, upper) {
   'use strict';
 
   const METRICS = {
@@ -14,11 +15,13 @@
     shoulderCm: { label: 'Ширина плеч', body: 'shoulderCm', bodyLabel: 'Ширина тела', type: 'linear' },
     lengthCm: { label: 'Длина изделия', body: null, type: 'linear' },
     sleeveCm: { label: 'Длина рукава', body: 'armLengthCm', bodyLabel: 'Длина руки', type: 'linear' },
+    sleeveUpperCm: { label: 'Обхват рукава сверху', body: 'upperArmCm', bodyLabel: 'Обхват руки', check: 'upperArmCm', type: 'girth' },
+    cuffCm: { label: 'Обхват у манжеты', body: null, type: 'girth' },
     thighCm: { label: 'Бедро', body: 'thighCm', bodyLabel: 'Обхват тела', type: 'girth' },
     inseamCm: { label: 'Внутренний шов', body: 'inseamCm', bodyLabel: 'Мерка тела', type: 'linear' }
   };
   const ORDER = {
-    tops: ['chestCm', 'waistCm', 'hipCm', 'shoulderCm', 'lengthCm', 'sleeveCm'],
+    tops: ['chestCm', 'waistCm', 'hipCm', 'shoulderCm', 'sleeveCm', 'lengthCm', 'sleeveUpperCm', 'cuffCm'],
     bottoms: ['waistCm', 'hipCm', 'thighCm', 'inseamCm', 'lengthCm']
   };
   const LIMITS = { ...fit.ranges, thighCm: [20, 100] };
@@ -46,57 +49,8 @@
   const safeTone = tone => /^#[0-9a-f]{6}$/i.test(String(tone || '')) ? tone : '#b5a28d';
 
   function makeGeometry(product, garment) {
-    const top = product.category === 'tops';
     const length = finite(garment.lengthCm) ? Number(garment.lengthCm) : 0;
-    if (top) {
-      const chest = finite(garment.chestCm) ? Number(garment.chestCm) / 2 : 0;
-      const waist = finite(garment.waistCm) ? Number(garment.waistCm) / 2 : chest;
-      const hip = finite(garment.hipCm) ? Number(garment.hipCm) / 2 : chest;
-      const shoulder = finite(garment.shoulderCm) ? Number(garment.shoulderCm) : chest;
-      const sleeve = finite(garment.sleeveCm) ? Number(garment.sleeveCm) : 0;
-      const chestX = chest / 2;
-      const waistX = waist / 2;
-      const hipX = hip / 2;
-      const sleeveX = shoulder / 2 + sleeve * 0.44;
-      const sleeveY = Math.sqrt(Math.max(0, sleeve * sleeve - Math.pow(sleeve * 0.44, 2)));
-      const zoneY = { chestCm: length * 0.27, waistCm: length * 0.49, hipCm: length * 0.72 };
-      const maxX = Math.max(chestX, waistX, hipX, shoulder / 2, sleeveX);
-      const height = Math.max(length, sleeveY) + 7;
-      const sx = value => Number.isFinite(value) ? value : 0;
-      const outline = [
-        `M ${-sx(shoulder) / 2} 0`,
-        `L ${-chestX} ${zoneY.chestCm}`,
-        `L ${-waistX} ${zoneY.waistCm}`,
-        `L ${-hipX} ${zoneY.hipCm}`,
-        `L ${-hipX} ${length}`,
-        `L ${hipX} ${length}`,
-        `L ${hipX} ${zoneY.hipCm}`,
-        `L ${waistX} ${zoneY.waistCm}`,
-        `L ${chestX} ${zoneY.chestCm}`,
-        `L ${shoulder / 2} 0`,
-        `Q 0 8 ${-shoulder / 2} 0 Z`
-      ].join(' ');
-      const arms = [-1, 1].map(side => {
-        const cuffX = side * sleeveX;
-        const cuffY = sleeveY;
-        const shoulderX = side * shoulder / 2;
-        const underarmX = side * chestX;
-        const innerCuffX = cuffX - side * 10;
-        return `<path class="svs-sleeve-outline" fill="${safeTone(product.tone)}" d="M ${shoulderX} 0 L ${cuffX} ${cuffY} L ${innerCuffX} ${cuffY} L ${underarmX} ${zoneY.chestCm} Z"/>`;
-      }).join('');
-      return {
-        kind: 'tops', length, maxX, height, outline, arms, shoulder,
-        sleeve, sleeveY, sleeveX, chest, waist, hip, chestX, waistX, hipX, zoneY,
-        measures: [
-          { key: 'chestCm', number: '1', label: 'Грудь', value: chest, y: zoneY.chestCm },
-          { key: 'waistCm', number: '2', label: 'Талия', value: waist, y: zoneY.waistCm },
-          { key: 'hipCm', number: '3', label: 'Бёдра', value: hip, y: zoneY.hipCm },
-          { key: 'shoulderCm', number: '4', label: 'Плечи', value: shoulder, y: 0 },
-          { key: 'sleeveCm', number: '5', label: 'Рукав', value: sleeve, y: sleeveY / 2, diagonal: true },
-          { key: 'lengthCm', number: '6', label: 'Длина', value: length, vertical: true }
-        ]
-      };
-    }
+    if (product.category === 'tops') return upper.makeGeometry(product, garment);
 
     const waist = finite(garment.waistCm) ? Number(garment.waistCm) / 2 : 0;
     const hip = finite(garment.hipCm) ? Number(garment.hipCm) / 2 : waist;
@@ -139,7 +93,10 @@
     return `<g class="svs-dimension"><path d="M${x1} ${y1}L${x2} ${y2}"/>${ticks}<circle cx="${cx}" cy="${cy}" r="8"/><text x="${cx}" y="${cy + 3}">${esc(label)}</text></g>`;
   }
 
-  function sceneSvg({ geometry, product, garment, size, compact }) {
+  function sceneSvg({ geometry, product, garment, size, compact, body, showPersonModel }) {
+    if (geometry.kind === 'tops') {
+      return upper.sceneSvg({ geometry, product, garment, size, compact, body, showPersonModel });
+    }
     const width = compact ? 360 : 900;
     const height = compact ? 470 : 550;
     const pad = compact ? { x: 20, y: 87, w: 280, h: 345 } : { x: 80, y: 92, w: 740, h: 385 };
@@ -210,7 +167,7 @@
     </svg>`;
   }
 
-  function render({ product, size, result, body } = {}) {
+  function render({ product, size, result, body, showPersonModel = false } = {}) {
     const category = product && product.category === 'bottoms' ? 'bottoms' : 'tops';
     const heading = category === 'tops' ? 'Верхняя одежда' : 'Брюки';
     const garment = product && Array.isArray(product.sizes)
@@ -231,12 +188,12 @@
     }
 
     const geometry = makeGeometry(product, garment);
-    const svg = `${sceneSvg({ geometry, product, garment, size: sizeText, compact: false })}${sceneSvg({ geometry, product, garment, size: sizeText, compact: true })}`;
+    const svg = `${sceneSvg({ geometry, product, garment, size: sizeText, compact: false, body: bodyValues, showPersonModel })}${sceneSvg({ geometry, product, garment, size: sizeText, compact: true, body: bodyValues, showPersonModel })}`;
     const cards = keys.map(key => {
       const meta = METRICS[key];
       const zone = geometry.measures.find(item => item.key === key);
       const index = zone ? zone.number : '–';
-      const check = checks.find(item => item.key === key);
+      const check = checks.find(item => item.key === (meta.check || key));
       const assessed = !!(check && finite(check.easeCm));
       const bodyAvailable = isBodyValue(bodyValues, meta.body, errors);
       const bodyText = bodyAvailable ? display(bodyValues[meta.body]) : 'не указана';
@@ -251,7 +208,7 @@
       const bodyLine = meta.body
         ? `<span class="sv-schematic-body">${esc(meta.bodyLabel)}: ${esc(bodyText)}</span>`
         : '<span class="sv-schematic-body">Сопоставимой мерки тела нет</span>';
-      return `<li class="sv-schematic-card">
+      return `<li class="sv-schematic-card" data-measurement="${esc(key)}">
         <span class="sv-schematic-index">${esc(index)}</span>
         <div class="sv-schematic-card-main">
           <strong>${esc(meta.label)}</strong>
@@ -267,11 +224,10 @@
     const compatibility = fitRow
       ? `<p class="sv-schematic-engine">${fitRow.compatible ? 'По указанным меркам размер подходит.' : 'Этот размер может оказаться мал.'} Посадка зависит от ткани и предпочтений.</p>`
       : '';
-    const mapping = category === 'tops'
-      ? '1 грудь · 2 талия · 3 бёдра · 4 ширина плеч · 5 длина рукава · 6 длина изделия'
-      : '1 талия · 2 бёдра · 3 бедро · 4 внутренний шов · 5 длина изделия';
+    const mapping = 'Номер у линии совпадает с номером карточки мерки ниже.';
     const copy = `<section class="sv-schematic-info" aria-label="Мерки выбранного размера">
       <div class="sv-schematic-heading"><span class="sv-schematic-kicker">Выбранный размер</span><strong>${esc(heading)} · ${sizeText}</strong></div>
+      ${category === 'tops' ? upper.control(bodyValues, showPersonModel) : ''}
       <p class="sv-schematic-map">${mapping}</p>
       ${bodyNotice}
       <ul class="sv-schematic-metrics">${cards}</ul>
@@ -286,5 +242,5 @@
     return { svg, copy };
   }
 
-  return { render };
+  return { render, makeGeometry };
 });

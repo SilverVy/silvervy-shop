@@ -12,55 +12,64 @@
         }
         return row;
     });
-    const upperGrade = { chestCm: 6, waistCm: 6, hipCm: 6, shoulderCm: 1.5, lengthCm: 1.5, sleeveCm: 0.7 };
+    const upperGrade = {
+        chestCm: 6, waistCm: 6, hipCm: 6, shoulderCm: 1.5, lengthCm: 1.5,
+        sleeveCm: 0.7, sleeveUpperCm: 2, cuffCm: 1
+    };
     const definitions = [
         {
             id: 'coat', page: 'product-coat.html', name: 'Серо-бежевое пальто', category: 'tops', group: 'outerwear',
             color: 'Серо-бежевый', tone: '#b5a28d', tryOnColor: 'warm muted taupe beige', price: 15900, garmentDescription: 'long wool coat',
             composition: '70% шерсть, 30% полиэстер; подкладка: 100% вискоза',
             description: 'Однобортное пальто со спущенным плечом, широким лацканом и двумя прорезными карманами. Свободный силуэт рассчитан на дополнительный слой одежды.',
-            base: { chestCm: 126, waistCm: 122, hipCm: 130, shoulderCm: 56, lengthCm: 114, sleeveCm: 60 },
-            increments: upperGrade, ease: { chestCm: [18, 28], waistCm: [22, 42], hipCm: [16, 32] }
+            sleeveFit: { shoulderDropCm: 4.5, axisAngle: 0.20, bodyArmAngle: 0.20 },
+            base: { chestCm: 126, waistCm: 122, hipCm: 130, shoulderCm: 56, lengthCm: 114, sleeveCm: 60, sleeveUpperCm: 52, cuffCm: 32 },
+            increments: upperGrade, ease: { chestCm: [18, 28], waistCm: [22, 42], hipCm: [16, 32], upperArmCm: [12, 26] }
         },
         {
             id: 'bomber', page: 'product-bomber.html', name: 'Оливковый бомбер', category: 'tops', group: 'outerwear',
             color: 'Оливковый', tone: '#7d8266', price: 11900, garmentDescription: 'bomber jacket',
             composition: '100% хлопок; подкладка: 100% хлопок',
             description: 'Объёмный хлопковый бомбер с отложным воротником, молнией и мягкой линией плеча. Низ и манжеты собраны без плотного прилегания.',
-            base: { chestCm: 124, waistCm: 118, hipCm: 118, shoulderCm: 55, lengthCm: 69, sleeveCm: 61 },
-            increments: upperGrade, ease: { chestCm: [16, 26], waistCm: [18, 38], hipCm: [10, 24] }
+            sleeveFit: { shoulderDropCm: 4, axisAngle: 0.21, bodyArmAngle: 0.20 },
+            base: { chestCm: 124, waistCm: 118, hipCm: 118, shoulderCm: 55, lengthCm: 69, sleeveCm: 61, sleeveUpperCm: 52, cuffCm: 26 },
+            increments: upperGrade, ease: { chestCm: [16, 26], waistCm: [18, 38], hipCm: [10, 24], upperArmCm: [14, 26] }
         },
         {
             id: 'trench', page: 'product-trench.html', name: 'Песочный тренч', category: 'tops', group: 'outerwear',
             color: 'Песочный', tone: '#c6b38e', price: 17900, garmentDescription: 'trench coat',
             composition: '65% хлопок, 35% полиэстер; подкладка: 100% вискоза',
             description: 'Прямой двубортный тренч с поясом, широкими рукавами и регулируемыми патами. Свободный крой и длина ниже колена.',
-            base: { chestCm: 128, waistCm: 126, hipCm: 134, shoulderCm: 57, lengthCm: 118, sleeveCm: 60 },
-            increments: upperGrade, ease: { chestCm: [20, 32], waistCm: [24, 44], hipCm: [20, 36] }
+            sleeveFit: { shoulderDropCm: 4.5, axisAngle: 0.19, bodyArmAngle: 0.20 },
+            base: { chestCm: 128, waistCm: 126, hipCm: 134, shoulderCm: 57, lengthCm: 118, sleeveCm: 60, sleeveUpperCm: 54, cuffCm: 34 },
+            increments: upperGrade, ease: { chestCm: [20, 32], waistCm: [24, 44], hipCm: [20, 36], upperArmCm: [14, 26] }
         },
         {
             id: 'denim', page: 'product-jean_coat.html', name: 'Джинсовая куртка', category: 'tops', group: 'denim',
             color: 'Голубой деним', tone: '#8498a3', price: 9900, garmentDescription: 'denim jacket',
             composition: '100% хлопок',
             description: 'Свободная куртка из выцветшего денима с четырьмя накладными карманами. Удлинённое плечо, металлические пуговицы и прямой низ.',
-            base: { chestCm: 122, waistCm: 118, hipCm: 120, shoulderCm: 55, lengthCm: 72, sleeveCm: 60 },
-            increments: upperGrade, ease: { chestCm: [14, 24], waistCm: [16, 36], hipCm: [10, 24] }
+            sleeveFit: { shoulderDropCm: 3.5, axisAngle: 0.20, bodyArmAngle: 0.20 },
+            base: { chestCm: 122, waistCm: 118, hipCm: 120, shoulderCm: 55, lengthCm: 72, sleeveCm: 60, sleeveUpperCm: 48, cuffCm: 28 },
+            increments: upperGrade, ease: { chestCm: [14, 24], waistCm: [16, 36], hipCm: [10, 24], upperArmCm: [10, 22] }
         },
         {
             id: 'shirt', page: 'product-shirt.html', name: 'Молочная хлопковая рубашка', category: 'tops', group: 'shirts',
             color: 'Молочный', tone: '#e5dfd0', price: 6900, garmentDescription: 'shirt',
             composition: '100% хлопок',
             description: 'Удлинённая рубашка со спущенным плечом, широкими рукавами и одним нагрудным карманом. Мягкий воротник и скруглённый низ.',
-            base: { chestCm: 120, waistCm: 116, hipCm: 122, shoulderCm: 53, lengthCm: 79, sleeveCm: 61 },
-            increments: upperGrade, ease: { chestCm: [12, 24], waistCm: [16, 38], hipCm: [10, 26] }
+            sleeveFit: { shoulderDropCm: 3, axisAngle: 0.19, bodyArmAngle: 0.20 },
+            base: { chestCm: 120, waistCm: 116, hipCm: 122, shoulderCm: 53, lengthCm: 79, sleeveCm: 61, sleeveUpperCm: 46, cuffCm: 26 },
+            increments: upperGrade, ease: { chestCm: [12, 24], waistCm: [16, 38], hipCm: [10, 26], upperArmCm: [10, 22] }
         },
         {
             id: 'linen', page: 'product-linen_shirt.html', name: 'Бежевая льняная рубашка', category: 'tops', group: 'shirts',
             color: 'Бежевый', tone: '#ccbba0', price: 5900, garmentDescription: 'linen shirt',
             composition: '70% лён, 30% хлопок',
             description: 'Свободная рубашка с коротким рукавом, открытым воротником и накладным карманом. Прямой силуэт для летних многослойных образов.',
-            base: { chestCm: 122, waistCm: 118, hipCm: 122, shoulderCm: 54, lengthCm: 75, sleeveCm: 28 },
-            increments: upperGrade, ease: { chestCm: [14, 26], waistCm: [18, 40], hipCm: [10, 26] }
+            sleeveFit: { shoulderDropCm: 2.5, axisAngle: 0.22, bodyArmAngle: 0.20, lengthMode: 'short' },
+            base: { chestCm: 122, waistCm: 118, hipCm: 122, shoulderCm: 54, lengthCm: 75, sleeveCm: 28, sleeveUpperCm: 44, cuffCm: 40 },
+            increments: { ...upperGrade, cuffCm: 1.5 }, ease: { chestCm: [14, 26], waistCm: [18, 40], hipCm: [10, 26], upperArmCm: [8, 20] }
         },
         {
             id: 'trousers', page: 'product-trousers.html', name: 'Коричневые широкие брюки', category: 'bottoms', group: 'bottoms',
@@ -96,6 +105,7 @@
         measurementLabels: {
             chestCm: 'Обхват груди', waistCm: 'Обхват талии', hipCm: 'Обхват бёдер',
             shoulderCm: 'Ширина плеч', lengthCm: 'Длина изделия', sleeveCm: 'Длина рукава',
+            sleeveUpperCm: 'Обхват рукава сверху', cuffCm: 'Обхват рукава у манжеты',
             thighCm: 'Обхват бедра', inseamCm: 'Внутренний шов'
         }
     };

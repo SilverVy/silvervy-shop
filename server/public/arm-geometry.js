@@ -6,7 +6,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (fit) {
     'use strict';
     const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
-    function trace({ points, side, body, garment, pxCm, chestSpan, circumScale }) {
+    function trace({ points, side, body, garment, sleeveFit, pxCm, chestSpan, circumScale }) {
         const shoulder = points[`shoulder${side}`], elbow = points[`elbow${side}`];
         const wrist = points[`wrist${side}`], handTip = points[`handTip${side}`];
         const upperPx = distance(shoulder, elbow), lowerPx = distance(elbow, wrist);
@@ -22,7 +22,7 @@
             handLengthCm: Number(body.handLengthCm) || photoHand
         };
         const sources = Object.fromEntries(Object.keys(measured).map(key => [key, Number(body[key]) ? 'laboratory' : 'photo-estimate']));
-        const assessment = fit.evaluateSleeve(garment, measured);
+        const assessment = fit.evaluateSleeve(garment, measured, sleeveFit);
         const elbowCm = measured.armLengthCm * upperPx / (upperPx + lowerPx);
         function interpolate(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; }
         function at(cm) {
@@ -48,7 +48,8 @@
             });
             return [...left, ...right.reverse()];
         }
-        const shift = assessment.shoulderShiftCm, endCm = shift + garment.sleeveCm;
+        const shift = assessment.shoulderProjectionCm;
+        const endCm = shift + assessment.sleeveProjectionCm;
         const topHalf = chestSpan * .16 + Math.max(0, garment.chestCm - Number(body.chestCm)) * circumScale * .06;
         const cuffHalf = topHalf * .65;
         const target = ribbon(shift, endCm, topHalf, cuffHalf);
@@ -62,9 +63,12 @@
         if (offset > 0) warnings.push('Расчётный рукав заходит на кисть: эта область может быть изменена моделью. Длина не обрезается у запястья.');
         return {
             target, erase, seam: at(shift), warnings,
-            metadata: { side, lengthCm: garment.sleeveCm, start: at(shift), cuff: at(endCm), wrist, shoulder, elbow, handTip,
+            metadata: { side, lengthCm: garment.sleeveCm, effectiveSleeveCm: assessment.effectiveSleeveCm,
+                start: at(shift), cuff: at(endCm), wrist, shoulder, elbow, handTip,
                 projectedLengthPx: nodes.slice(1).reduce((sum, node, i) => sum + distance(nodes[i].point, node.point), 0),
-                wristOffsetCm: offset, shoulderShiftCm: shift, shoulderDropCm: assessment.shoulderDropCm,
+                wristOffsetCm: offset, shoulderShiftCm: assessment.shoulderShiftCm,
+                sleeveProjectionCm: assessment.sleeveProjectionCm,
+                shoulderProjectionCm: assessment.shoulderProjectionCm, shoulderDropCm: assessment.shoulderDropCm,
                 handCoverageRatio: assessment.handCoverageRatio, handLengthCm: measured.handLengthCm,
                 sources, label: assessment.label, assumption: assessment.assumption }
         };

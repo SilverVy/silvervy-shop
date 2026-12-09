@@ -96,6 +96,12 @@ function shortSleeveEnd(sleeve) {
     return 'below the elbow on the forearm';
 }
 
+function relativeHemPosition(offsetCm, landmark) {
+    const rounded = Math.round(Math.abs(offsetCm) * 10) / 10;
+    if (rounded === 0) return `at the ${landmark} line`;
+    return `${rounded.toFixed(1)} cm ${offsetCm > 0 ? 'below' : 'above'} the ${landmark} line`;
+}
+
 function findImageFile(value) {
     if (typeof value === 'string' && (value.startsWith('http') || value.startsWith('/') || value.startsWith('data:'))) {
         return value.startsWith('data:') ? { url: value } : { path: value };
@@ -440,15 +446,18 @@ exports.generate = async (req, res) => {
         const volumeGuidance = `Size ${assessment.size}; circumference ease: ${ease} cm. Keep the torso roomy and preserve the selected size width; larger sizes must add chest, waist and hip volume, not only sleeve length.`;
         const cuffGuidance = prepared.guide.sleeves.map(sleeve => {
             const side = sleeve.side.toLowerCase();
+            const reach = `calculated cuff reach ${sleeve.effectiveSleeveCm.toFixed(1)} cm from the anatomical shoulder (${sleeve.shoulderProjectionCm.toFixed(1)} cm shoulder projection + ${sleeve.sleeveProjectionCm.toFixed(1)} cm sleeve projection)`;
+            let coverage;
             if (sleeve.handCoverageRatio >= 1) {
                 const pastFingertips = Math.max(0, sleeve.wristOffsetCm - sleeve.handLengthCm);
-                return `${side} cuff must cover the entire hand and finish ${pastFingertips.toFixed(1)} cm past the fingertips; no fingers visible below cuff`;
-            }
-            if (sleeve.handCoverageRatio > 0) {
+                coverage = `${side} cuff must cover the entire hand and finish ${pastFingertips.toFixed(1)} cm past the fingertips; no fingers visible below cuff`;
+            } else if (sleeve.handCoverageRatio > 0) {
                 const exposed = Math.max(0, sleeve.handLengthCm - sleeve.wristOffsetCm);
-                return `${side} cuff must cover ${Math.round(sleeve.handCoverageRatio * 100)}% of the hand from wrist toward fingertips; leave only the final ${exposed.toFixed(1)} cm of fingertips visible`;
+                coverage = `${side} cuff must cover ${Math.round(sleeve.handCoverageRatio * 100)}% of the hand from wrist toward fingertips; leave only the final ${exposed.toFixed(1)} cm of fingertips visible`;
+            } else {
+                coverage = `${side} cuff must stop ${Math.abs(sleeve.wristOffsetCm).toFixed(1)} cm before wrist; keep the hand visible`;
             }
-            return `${side} cuff must stop ${Math.abs(sleeve.wristOffsetCm).toFixed(1)} cm before wrist; keep the hand visible`;
+            return `${coverage}; ${reach}`;
         }).join('; ');
         const meanCuffOffset = prepared.guide.sleeves.reduce((sum, sleeve) => sum + sleeve.wristOffsetCm, 0) / prepared.guide.sleeves.length;
         const sleeveStyle = meanCuffOffset < -4 ? 'sleeves ending above the wrists'
@@ -469,17 +478,18 @@ exports.generate = async (req, res) => {
         const outerwearPrompt = `${appearance}. Matching reference fabric color across torso, shoulders and sleeves. Follow the size mask silhouette. ${volumeGuidance} Sleeve coverage targets: ${cuffGuidance}. ${sleeveStyle}; ${fitWords}; sleeves ${assessment.garment.sleeveCm} cm from shoulder seam; preserve each calculated cuff position. ${hemGuidance} Same person, face and pose; preserve collar, pockets and closures.`;
         const shortGarmentStyle = {
             shirt: 'Long-sleeve cotton shirt; preserve its button placket and curved hem.',
-            bomber: 'Short bomber jacket; preserve its ribbed waistband, cuffs and cropped body.',
-            denim: 'Short denim jacket; preserve the straight hem, denim texture and pockets.',
+            bomber: 'Bomber jacket; preserve its ribbed waistband, cuffs and construction.',
+            denim: 'Denim jacket; preserve the straight hem, denim texture and pockets.',
             linen: 'Short-sleeve linen shirt; sleeves must remain short, not become long sleeves.'
         }[assessment.product.id];
         const garmentMeasurements = `Selected ${assessment.size}: garment chest ${assessment.garment.chestCm} cm, waist ${assessment.garment.waistCm} cm, hips ${assessment.garment.hipCm} cm, body length ${assessment.garment.lengthCm} cm, sleeve length ${assessment.garment.sleeveCm} cm.`;
+        const hemPosition = `Selected-size hem boundary: ${relativeHemPosition(prepared.guide.hemHipOffsetCm, 'hip')} and ${relativeHemPosition(prepared.guide.hemWaistOffsetCm, 'waist')}. Extend the garment to this exact mask boundary. The reference guides construction and details; it does not cap the selected-size length.`;
         const shortSleeveGuidance = assessment.product.id === 'linen'
             ? prepared.guide.sleeves.map(sleeve =>
-                `${sleeve.side.toLowerCase()} short sleeve ends ${shortSleeveEnd(sleeve)} at the calculated ${sleeve.lengthCm} cm length`
+                `${sleeve.side.toLowerCase()} short sleeve ends ${shortSleeveEnd(sleeve)}; its calculated reach is ${sleeve.effectiveSleeveCm.toFixed(1)} cm from the anatomical shoulder (${sleeve.shoulderProjectionCm.toFixed(1)} cm shoulder projection + ${sleeve.sleeveProjectionCm.toFixed(1)} cm sleeve projection)`
             ).join('; ')
             : `Long-sleeve cuff targets: ${cuffGuidance}. ${sleeveStyle}`;
-        const shortPrompt = `${appearance}. ${shortGarmentStyle} Follow the selected-size mask and cropped reference. ${garmentMeasurements} ${volumeGuidance} ${shortSleeveGuidance}. Keep the hem at the mask boundary; do not lengthen. Match reference fabric color and construction. Same person, face and pose; preserve anatomy.`;
+        const shortPrompt = `${appearance}. ${shortGarmentStyle} ${garmentMeasurements} ${volumeGuidance} ${shortSleeveGuidance}. ${hemPosition} Match reference fabric color and construction. Same person, face and pose; preserve anatomy.`;
         const prompt = isOuterwear ? outerwearPrompt : shortPrompt;
         const image = await callIdm(prepared.person, prepared.garment, prompt, prepared);
         console.info(JSON.stringify({ event: 'tryon_completed', requestId, elapsedMs: Date.now() - startedAt }));

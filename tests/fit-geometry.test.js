@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const fs = require('node:fs/promises');
 const geometry = require('../server/public/fit-geometry');
+const fitEngine = require('../server/public/fit-engine');
 const catalog = require('../server/public/catalog-data');
 const { assessRequest } = require('../server/services/fit-service');
 const { prepareSizeInputs, preserveOutsideMask } = require('../server/services/fit-image-preparation');
@@ -29,11 +30,24 @@ test('sleeve endpoints follow sleeve centimetres without collapsing at the wrist
     for (let i = 0; i < 2; i++) {
         const a = short.sleeves[i], b = long.sleeves[i];
         assert.ok(a.wristOffsetCm > 0 && b.wristOffsetCm > a.wristOffsetCm);
-        assert.ok(Math.abs(b.projectedLengthPx - a.projectedLengthPx - 5 * short.pxPerCm) < 1e-6);
+        const reachDeltaCm = b.effectiveSleeveCm - a.effectiveSleeveCm;
+        assert.ok(Math.abs(b.projectedLengthPx - a.projectedLengthPx - reachDeltaCm * short.pxPerCm) < 1e-6);
         assert.notDeepEqual(a.cuff, b.cuff);
     }
     assert.deepEqual(short.target[0], long.target[0], 'torso must not change when only sleeve length changes');
     assert.notEqual(geometry.svg(short), geometry.svg(long), 'the actual editable mask must change beyond the wrist too');
+});
+test('generation sleeve geometry uses the shared shoulder and sleeve projection formula', () => {
+    const measurements = { ...body, shoulderCm: 42, armLengthCm: 70, handLengthCm: 18 };
+    const garment = product.sizes.find(row => row.size === 'XL');
+    const expected = fitEngine.evaluateSleeve(garment, measurements, product.sleeveFit);
+    const guide = geometry.build({ product, garment, body: measurements, points: geometry.defaults, width: 768, height: 1024 });
+    for (const sleeve of guide.sleeves) {
+        assert.equal(sleeve.shoulderProjectionCm, expected.shoulderProjectionCm);
+        assert.equal(sleeve.sleeveProjectionCm, expected.sleeveProjectionCm);
+        assert.equal(sleeve.effectiveSleeveCm, expected.effectiveSleeveCm);
+        assert.ok(sleeve.cuff && Number.isFinite(sleeve.cuff.x) && Number.isFinite(sleeve.cuff.y));
+    }
 });
 test('garment mask bridges the verified anatomical shoulder to the dropped seam', async () => {
     const guide = build('XL', body, {
@@ -100,6 +114,11 @@ test('short garments use item-specific cropped references and size-dependent len
             assert.ok(previous.metadata.referenceScaleY < current.metadata.referenceScaleY, `${productId}: body length scale`);
             assert.ok(previous.guide.projectedChestPx < current.guide.projectedChestPx, `${productId}: size mask width`);
             assert.ok(previous.guide.hemClearanceCm > current.guide.hemClearanceCm, `${productId}: hem moves with selected length`);
+            assert.ok(current.guide.hemHipOffsetCm > previous.guide.hemHipOffsetCm, `${productId}: selected hem moves below the hip line`);
+            assert.ok(current.guide.hemHipOffsetCm > 0, `${productId}: selected hem can extend below the hips`);
+            assert.ok(current.guide.hemWaistOffsetCm > 0, `${productId}: selected hem can extend below the waist`);
+            assert.ok(current.guide.target[0].some(([, y]) => Math.abs(y - current.guide.hemY) < 1e-6),
+                `${productId}: repaint mask reaches the selected-size hem`);
             assert.ok(previous.guide.sleeves[0].lengthCm < current.guide.sleeves[0].lengthCm, `${productId}: sleeve length changes`);
             assert.ok(previous.metadata.referenceSleeves[0].sleeveRatio < current.metadata.referenceSleeves[0].sleeveRatio);
             assert.notDeepEqual(previous.garment.buffer, current.garment.buffer, `${productId}: reference image must change by size`);
@@ -177,7 +196,7 @@ test('IDM receives the unchanged person image even when the calculated cuff cove
     const prepared = await prepareSizeInputs(
         { buffer: source }, garment, assessment, { points: geometry.defaults, confirmed: true }
     );
-    assert.equal(prepared.guide.sleeves[0].wristOffsetCm.toFixed(1), '18.9');
+    assert.equal(prepared.guide.sleeves[0].wristOffsetCm.toFixed(1), '14.1');
     const oriented = await sharp(source).rotate().png().toBuffer();
     const expected = await sharp(oriented).resize(768, 1024, { fit: 'contain', background: '#f3f1e9' }).png().toBuffer();
     assert.deepEqual(

@@ -44,6 +44,7 @@ test('shared adult measurement ranges derive circumference limits from the whole
     assert.deepEqual(fit.ranges.heightCm, [165, 190]);
     assert.deepEqual(fit.ranges.shoulderCm, [36, 58]);
     assert.deepEqual(fit.ranges.armLengthCm, [54, 72]);
+    assert.deepEqual(fit.ranges.upperArmCm, [22, 44]);
     assert.deepEqual(fit.ranges.handLengthCm, [16, 23]);
     assert.deepEqual(fit.ranges.inseamCm, [70, 91]);
     assert.deepEqual(fit.ranges.weightKg, [50, 160]);
@@ -64,7 +65,9 @@ test('circumference ease is garment minus body for every product and size', () =
         assert.equal(result.status, 'ready');
         for (const row of result.rows) {
             for (const check of row.checks) {
-                assert.equal(check.easeCm, Math.round((row.garment[check.key] - body[check.key]) * 10) / 10);
+                const garmentKey = check.garmentKey || check.key;
+                if (check.bodyCm == null) assert.equal(check.easeCm, null);
+                else assert.equal(check.easeCm, Math.round((row.garment[garmentKey] - body[check.key]) * 10) / 10);
             }
         }
     }
@@ -78,6 +81,20 @@ test('recommendation changes with body measurements, not weight', () => {
     assert.ok(small.recommendedSize);
     assert.ok(large.recommendedSize);
     assert.deepEqual(fit.evaluate(shirt, { ...body, weightKg: 50 }), fit.evaluate(shirt, { ...body, weightKg: 120 }));
+});
+
+test('optional upper-arm measurement changes sleeve fit without invalidating old profiles', () => {
+    const linen = catalog.getProduct('linen');
+    const bodyOnly = { chestCm: 100, waistCm: 84, hipCm: 100 };
+    const withoutArm = fit.evaluate(linen, bodyOnly);
+    const emptyArm = fit.evaluate(linen, { ...bodyOnly, upperArmCm: '' });
+    const withArm = fit.evaluate(linen, { ...bodyOnly, upperArmCm: 38 });
+    assert.equal(withoutArm.status, 'ready');
+    assert.equal(withoutArm.recommendedSize, 'S');
+    assert.equal(emptyArm.recommendedSize, withoutArm.recommendedSize);
+    assert.equal(emptyArm.rows[0].checks.find(check => check.key === 'upperArmCm').easeCm, null);
+    assert.equal(withArm.recommendedSize, 'L');
+    assert.equal(withoutArm.rows[0].checks.find(check => check.key === 'upperArmCm').easeCm, null);
 });
 
 test('missing and invalid measurements do not silently get defaults', () => {
@@ -148,6 +165,17 @@ test('generation takes catalog-controlled garment data and refuses bottoms', () 
     assert.throws(() => assessRequest({ ...request, productId: 'trousers' }, { forGeneration: true }), error => error.status === 422);
     assert.doesNotThrow(() => assessRequest({ ...request, productId: 'trousers' }));
     assert.throws(() => assessRequest(null), error => error.status === 400);
+});
+
+test('generation rejects a selected upperwear size when its sleeve is narrower than the arm', () => {
+    const measurements = { heightCm: 178, chestCm: 100, waistCm: 84, hipCm: 100, upperArmCm: 44 };
+    assert.throws(
+        () => assessRequest({ productId: 'linen', size: 'XS', measurements }, { forGeneration: true }),
+        error => error.status === 422 && /верхняя часть руки/.test(error.message)
+    );
+    assert.doesNotThrow(
+        () => assessRequest({ productId: 'linen', size: 'XL', measurements }, { forGeneration: true })
+    );
 });
 
 test('person image parser rejects non-images, spoofed MIME and oversized data', () => {
