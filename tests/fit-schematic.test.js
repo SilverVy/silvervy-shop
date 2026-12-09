@@ -59,8 +59,32 @@ assert.equal(estimatedFigure.legLengthEstimated, true);
 assert.equal(upper.validateFigure({ ...completeBody, inseamCm: 80 }).legLengthCm, 80);
 assert.equal(upper.validateFigure({ ...completeBody, inseamCm: 80 }).legLengthEstimated, false);
 assert.equal(upper.validateFigure({ ...completeBody, shoulderCm: 58, chestCm: 80 }).valid, false);
-assert.equal(upper.validateFigure({ ...completeBody, upperArmCm: 45 }).valid, false);
+assert.equal(upper.validateFigure({ ...completeBody, upperArmCm: 45 }).valid, true);
+assert.ok(upper.validateFigure({ ...completeBody, upperArmCm: 45 }).fitErrors.upperArmCm,
+  'out-of-chart arm circumference does not block a plausible figure');
 assert.equal(upper.validateFigure({ ...completeBody, upperArmCm: undefined }).errors.upperArmCm, 'Нужно для фигуры по меркам');
+
+const measuredOutsideSizeChart = {
+  heightCm: 170, chestCm: 80, waistCm: 72, hipCm: 80, inseamCm: 65,
+  shoulderCm: 34, armLengthCm: 45, upperArmCm: 35, handLengthCm: 14
+};
+const measuredFigure = upper.validateFigure(measuredOutsideSizeChart);
+assert.equal(measuredFigure.valid, true,
+  'a complete, geometrically plausible figure remains drawable outside the fitting chart limits');
+assert.deepEqual(Object.keys(measuredFigure.fitErrors).sort(),
+  ['armLengthCm', 'handLengthCm', 'inseamCm', 'shoulderCm'],
+  'size-chart validation remains available independently');
+const measuredOutsideChartView = schematic.render({
+  product: catalog.getProduct('denim'),
+  size: 'M',
+  result: fit.evaluate(catalog.getProduct('denim'), measuredOutsideSizeChart),
+  body: measuredOutsideSizeChart,
+  showPersonModel: true
+});
+assert.match(measuredOutsideChartView.svg, /svs-has-person/,
+  'the filled measurements still render the figure even with no chart-compatible recommendation');
+assert.match(measuredOutsideChartView.svg, /часть мерок вне диапазона подбора размера/,
+  'the schematic explains that some values cannot be used for size fitting');
 
 const figureView = schematic.render({
   product: coat,

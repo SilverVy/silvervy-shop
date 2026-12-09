@@ -279,9 +279,17 @@
   }
 
   function validateFigure(body = {}) {
-    const errors = { ...fit.validate(body, 'tops') };
+    // A body silhouette is independent from the product size chart. Keep
+    // fit-engine range errors available for a separate notice, but do not hide
+    // a valid measured figure just because no catalog size can be recommended.
+    const fitErrors = fit.validate(body, 'tops');
+    const errors = {};
     for (const key of REQUIRED) {
       if (!finite(body[key])) errors[key] = 'Нужно для фигуры по меркам';
+      else if (Number(body[key]) <= 0) errors[key] = 'Мерка должна быть больше нуля.';
+    }
+    if (finite(body.inseamCm) && Number(body.inseamCm) <= 0) {
+      errors.inseamCm = 'Длина ноги должна быть больше нуля.';
     }
     const has = key => finite(body[key]) && !errors[key];
     if (has('heightCm') && has('armLengthCm')) {
@@ -308,6 +316,7 @@
     return {
       valid: Object.keys(errors).length === 0,
       errors,
+      fitErrors,
       legLengthCm,
       legLengthEstimated: Boolean(height && !has('inseamCm')),
       required: REQUIRED.slice()
@@ -639,12 +648,18 @@
       marker(x(rightSleeve.upperMarker.a.x), y(rightSleeve.upperMarker.a.y + garmentOffsetY), x(rightSleeve.upperMarker.b.x), y(rightSleeve.upperMarker.b.y + garmentOffsetY), '7', 'sleeveUpperCm', false, { x: 26, y: 18 }, Number(garment.sleeveUpperCm), { width, height }),
       marker(x(rightSleeve.cuffMarker.a.x), y(rightSleeve.cuffMarker.a.y + garmentOffsetY), x(rightSleeve.cuffMarker.b.x), y(rightSleeve.cuffMarker.b.y + garmentOffsetY), '8', 'cuffCm', false, { x: 22, y: 22 }, Number(garment.cuffCm), { width, height })
     ].join('');
+    const figureIssues = Object.entries(validation?.errors || {})
+      .map(([key, message]) => `${MEASUREMENT_LABELS[key] || key}: ${message}`)
+      .join('; ');
     const description = showPersonModel
-      ? `Схема ${product.name}, размер ${size}${validation?.valid ? `, фигура по меркам; длина ноги ${fmt(validation.legLengthCm)} см${validation.legLengthEstimated ? ', оценка по росту' : ''}` : ', заполните обязательные мерки'}.`
+      ? `Схема ${product.name}, размер ${size}${validation?.valid
+        ? `, фигура по меркам; длина ноги ${fmt(validation.legLengthCm)} см${validation.legLengthEstimated ? ', оценка по росту' : ''}`
+        : `; фигура не построена: ${figureIssues || 'проверьте введённые мерки'}`}.`
       : `Плавный контур ${product.name}, размер ${size}; номера показывают мерки изделия.`;
+    const outsideFitRange = Object.keys(validation?.fitErrors || {}).length > 0;
     const foot = showPersonModel && validation?.valid
-      ? `Условная 2D-схема · ширина корпуса ≈ обхват / 5; ширина ног — оценка по росту и бёдрам, не скан тела`
-      : showPersonModel ? 'Заполните отмеченные поля в лаборатории, чтобы увидеть фигуру по меркам.'
+      ? `Условная 2D-схема · ширина корпуса ≈ обхват / 5; ширина ног — оценка по росту и бёдрам, не скан тела${outsideFitRange ? ' · часть мерок вне диапазона подбора размера' : ''}`
+      : showPersonModel ? `Не удалось построить фигуру: ${figureIssues || 'проверьте введённые мерки'}.`
         : 'Контур учитывает крой, ширину рукава и форму манжеты.';
     const kicker = showPersonModel ? 'СРАВНЕНИЕ ПО МЕРКАМ · ВЕРХ' : 'КОНТУР ИЗДЕЛИЯ · ВЕРХ';
     return `<svg class="sv-schematic-svg ${compact ? 'svs-mobile' : 'svs-desktop'} ${showPersonModel ? 'svs-person-mode' : ''} ${person ? 'svs-has-person' : ''}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(description)}">
