@@ -83,8 +83,8 @@
                 y: (p[`${zone}Left`].y + p[`${zone}Right`].y) / 2 };
         }
         const pxCm = (p.feet.y - p.crown.y) / Number(body.heightCm);
-        // Similar-cross-section hypothesis: circumference ratio scales
-        // observed frontal breadth. This is an explicit 2D approximation.
+        // Circumference ratio scales the observed frontal breadth when it is
+        // wider than the schematic's chart-based minimum projection below.
         const chestSpan = p.chestRight.x - p.chestLeft.x;
         const chestY = (p.chestLeft.y + p.chestRight.y) / 2;
         const chestX = (p.chestLeft.x + p.chestRight.x) / 2;
@@ -98,7 +98,7 @@
             ? (hemY - (p.feet.y - inseamCm * pxCm)) / pxCm
             : null;
         const warnings = [
-            'Ширина оценена по отношению обхватов при допущении сходного поперечного сечения; ткань и 3D-драпировка не моделируются.',
+            'Фронтальная ширина маски не меньше ширины по таблице изделия C/2; более широкая фотооценка сохраняется. Это 2D-приближение, не моделирование ткани или 3D-драпировки.',
             'Маска рукава использует обхват рукава сверху и манжеты из таблицы изделия, но не моделирует пройму, лекало или 3D-драпировку.',
             'IDM-VTON может отличаться от расчётной длины рукава, края манжеты и силуэта.'
         ];
@@ -115,7 +115,13 @@
         const half = key => {
             const zone = key === 'chestCm' ? 'chest' : key === 'waistCm' ? 'waist' : 'hip';
             const observedWidth = p[`${zone}Right`].x - p[`${zone}Left`].x;
-            return observedWidth * garment[key] / Number(body[key]) / 2;
+            const photoScaledHalf = observedWidth * garment[key] / Number(body[key]) / 2;
+            // Match the schematic's chart-derived front half-width (C / 4),
+            // but never shrink below the measured silhouette on the photo.
+            // The larger of the two protects roomy chart sizes from a narrow
+            // calibration span while retaining real-photo proportions.
+            const chartHalf = garment[key] / 4 * pxCm;
+            return Math.max(photoScaledHalf, chartHalf);
         };
         const zones = [
             { x: chestX, y: chestY, half: half('chestCm') },
@@ -163,13 +169,14 @@
             [p.hip.x + chestSpan * .56, p.hip.y], [p.hip.x - chestSpan * .56, p.hip.y]];
         const erase = [originalTorso, sourceShoulders, ...armPlans.map(plan => plan.erase)];
         const polygons = [...erase, ...target];
-        if (polygons.some(poly => poly.some(([x, y]) =>
+        const protectedPolygons = armPlans.flatMap(plan => plan.protected);
+        if ([...polygons, ...protectedPolygons].some(poly => poly.some(([x, y]) =>
             x < 0 || x > width || y < neckY - 2 * pxCm || y > height))) {
             throw new Error('Маска выходит за кадр. Отодвиньтесь от камеры или исправьте точки.');
         }
         const projectedTorsoWidthsCm = Object.fromEntries(zones.map((zone, index) =>
             [['chest', 'waist', 'hip'][index], zone.half * 2 / pxCm]));
-        return { width, height, target, polygons, sleeves,
+        return { width, height, target, polygons, protected: protectedPolygons, sleeves,
             armCalibration: 'anatomical-trace-v1', pxPerCm: pxCm,
             projectedChestPx: zones[0].half * 2, projectedTorsoWidthsCm,
             shoulderCaptureMarginCm: shoulderCaptureMarginPx / pxCm,
@@ -179,7 +186,9 @@
     }
     function svg(geometry, preview = false) {
         const paths = geometry.polygons.map(poly => `<polygon points="${poly.map(p=>p.map(n=>n.toFixed(2)).join(',')).join(' ')}"/>`).join('');
-        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${geometry.width} ${geometry.height}" width="${geometry.width}" height="${geometry.height}">${preview ? '' : '<rect width="100%" height="100%" fill="black"/>'}<g fill="${preview ? '#a76f48' : 'white'}" ${preview ? 'fill-opacity=".36" stroke="#71462b" stroke-width="2"' : ''}>${paths}</g></svg>`;
+        const protectedPaths = (geometry.protected || []).map(poly =>
+            `<polygon points="${poly.map(p=>p.map(n=>n.toFixed(2)).join(',')).join(' ')}"/>`).join('');
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${geometry.width} ${geometry.height}" width="${geometry.width}" height="${geometry.height}">${preview ? '' : '<rect width="100%" height="100%" fill="black"/>'}<g fill="${preview ? '#a76f48' : 'white'}" ${preview ? 'fill-opacity=".36" stroke="#71462b" stroke-width="2"' : ''}>${paths}</g>${protectedPaths ? `<g fill="${preview ? '#f3f1e9' : 'black'}">${protectedPaths}</g>` : ''}</svg>`;
     }
     return { defaults, labels, validate, build, svg };
 });
