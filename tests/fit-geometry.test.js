@@ -18,9 +18,22 @@ test('size AND laboratory circumference and height change the image-space geomet
     assert.ok(xl.projectedChestPx > xs.projectedChestPx);
     assert.ok(xl.hemY > xs.hemY);
     assert.notDeepEqual(xs.polygons, xl.polygons);
-    assert.ok(build('M', { ...body, chestCm: 110 }).projectedChestPx < build('M').projectedChestPx);
+    assert.equal(build('M', { ...body, chestCm: 110 }).projectedChestPx, build('M').projectedChestPx,
+        'a selected garment keeps its charted width instead of shrinking to the wearer-photo span');
     assert.ok(build('M', { ...body, heightCm: 190 }).hemY < build('M').hemY);
-    assert.notDeepEqual(build('M', { ...body, waistCm: 90 }), build('M'));
+    assert.notDeepEqual(build('M', body, {
+        ...geometry.defaults,
+        waistLeft: { x: .36, y: .43 }, waistRight: { x: .64, y: .43 }
+    }).polygons, build('M').polygons, 'verified photo landmarks still place the target silhouette');
+    const medium = product.sizes.find(row => row.size === 'M');
+    const guide = build('M');
+    for (const zone of ['chest', 'waist', 'hip']) {
+        const garmentKey = zone === 'chest' ? 'chestCm' : `${zone}Cm`;
+        const expectedMinimum = medium[garmentKey] / 2;
+        assert.ok(guide.projectedTorsoWidthsCm[zone] >= expectedMinimum - 1e-8,
+            `${zone} mask width must be at least the same C/2 projection used by the schematic`);
+    }
+    assert.ok(Math.abs(guide.shoulderCaptureMarginCm - 1.5) < 1e-9);
 });
 test('selected hem position uses the measured inseam when one is available', () => {
     const bomber = catalog.getProduct('bomber');
@@ -53,6 +66,50 @@ test('sleeve endpoints follow sleeve centimetres without collapsing at the wrist
     assert.deepEqual(short.target[0], long.target[0], 'torso must not change when only sleeve length changes');
     assert.notEqual(geometry.svg(short), geometry.svg(long), 'the actual editable mask must change beyond the wrist too');
 });
+
+test('trench mask follows the calculated cuff and allows a full-hand sleeve', async () => {
+    const trench = catalog.getProduct('trench');
+    const wearer = {
+        heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88,
+        shoulderCm: 36, armLengthCm: 54, handLengthCm: 17
+    };
+    const assessment = assessRequest({ productId: 'trench', size: 'XL', measurements: wearer });
+    const guide = geometry.build({
+        product: trench, garment: assessment.garment, body: wearer,
+        points: geometry.defaults, width: 768, height: 1024
+    });
+    assert.equal(guide.protected.length, 2);
+    const svg = geometry.svg(guide);
+    assert.match(svg, /<g fill="black">[\s\S]*<polygon/,
+        'skin beyond the calculated cuff must remain outside the editable mask');
+    const mask = await sharp(Buffer.from(svg)).extractChannel(0).raw().toBuffer();
+    for (const sleeve of guide.sleeves) {
+        const wrist = sleeve.wrist, tip = sleeve.handTip;
+        const handStart = Math.max(0, sleeve.wristOffsetCm / sleeve.handLengthCm);
+        assert.ok(handStart < 1, 'this selected trench size ends before the fingertips');
+        const visibleSkin = handStart + (1 - handStart) * 0.5;
+        const x = Math.round(wrist.x + (tip.x - wrist.x) * visibleSkin);
+        const y = Math.round(wrist.y + (tip.y - wrist.y) * visibleSkin);
+        assert.equal(mask[y * 768 + x], 0, 'skin beyond the calculated cuff stays outside the edit mask');
+    }
+
+    const fullHandGuide = geometry.build({
+        product: trench, garment: { ...assessment.garment, sleeveCm: 90 }, body: wearer,
+        points: geometry.defaults, width: 768, height: 1024
+    });
+    assert.ok(fullHandGuide.sleeves.every(sleeve => sleeve.wristOffsetCm >= sleeve.handLengthCm),
+        'the test garment reaches at least the fingertips on both arms');
+    assert.equal(fullHandGuide.protected.length, 0,
+        'the mask must not protect a fixed portion of the hand when the cuff target covers it');
+    const fullHandMask = await sharp(Buffer.from(geometry.svg(fullHandGuide)))
+        .extractChannel(0).raw().toBuffer();
+    for (const sleeve of fullHandGuide.sleeves) {
+        const x = Math.round(sleeve.wrist.x + (sleeve.handTip.x - sleeve.wrist.x) * 0.9);
+        const y = Math.round(sleeve.wrist.y + (sleeve.handTip.y - sleeve.wrist.y) * 0.9);
+        assert.equal(fullHandMask[y * 768 + x], 255,
+            'a sleeve whose measured target reaches the fingertips may repaint the whole hand');
+    }
+});
 test('generation sleeve geometry uses the shared shoulder and sleeve projection formula', () => {
     const measurements = { ...body, shoulderCm: 42, armLengthCm: 70, handLengthCm: 18 };
     const garment = product.sizes.find(row => row.size === 'XL');
@@ -75,8 +132,10 @@ test('garment mask bridges the verified anatomical shoulder to the dropped seam'
     const targetTorso = guide.target[0];
     assert.ok(targetTorso.some(([x, y]) => Math.abs(x - .33 * 768) < 1e-6 && Math.abs(y - .22 * 1024) < 1e-6));
     assert.ok(targetTorso.some(([x, y]) => Math.abs(x - .67 * 768) < 1e-6 && Math.abs(y - .22 * 1024) < 1e-6));
-    const previous = { ...guide, polygons: guide.polygons.map(poly => poly === targetTorso
-        ? poly.filter((_, index) => index !== 2 && index !== poly.length - 1) : poly) };
+    const sourceShoulders = guide.polygons[1];
+    const previous = { ...guide, polygons: guide.polygons.filter(poly => poly !== sourceShoulders)
+        .map(poly => poly === targetTorso
+            ? poly.filter((_, index) => index !== 2 && index !== poly.length - 1) : poly) };
     const raster = value => sharp(Buffer.from(geometry.svg(value))).removeAlpha().extractChannel(0).raw().toBuffer();
     const [before, after] = await Promise.all([raster(previous), raster(guide)]);
     let newlyEditable = 0;

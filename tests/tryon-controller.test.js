@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const sharp = require('sharp');
 const geometry = require('../server/public/fit-geometry');
+const catalog = require('../server/public/catalog-data');
 const { generate } = require('../server/controllers/tryOnController');
 const measurements = { heightCm: 178, chestCm: 100, waistCm: 84, hipCm: 100, shoulderCm: 42, armLengthCm: 70, handLengthCm: 18 };
 
@@ -67,10 +68,12 @@ test('IDM adapter sends different measured masks AND references, live laboratory
         await generate(await request(size), res);
         assert.equal(res.statusCode, 200);
         assert.equal(res.data.size, size);
-        assert.equal(res.data.sizeConditioning, 'calibrated-mask-reference-v1');
+        assert.equal(res.data.sizeConditioning, 'calibrated-mask-reference-v2');
         assert.equal(res.data.geometry.measurements.chestCm, 100, 'must use laboratory, not stored profile measurement');
         assert.equal(res.data.geometry.measurements.heightCm, 178);
-        assert.equal(res.data.geometry.sleeveControl, 'catalog-circumference-mask-v2');
+        assert.equal(res.data.geometry.sleeveControl, 'catalog-circumference-mask-v3-calculated-cuff-boundary');
+        assert.equal(res.data.geometry.torsoControl, 'schematic-front-width-min-v1');
+        assert.equal(res.data.geometry.protectedSkinRegions, 2);
         assert.equal(res.data.geometry.sleeves[0].upperCircumferenceCm, size === 'XS' ? 42 : 50);
         assert.equal(res.data.geometry.sleeves[0].cuffCircumferenceCm, size === 'XS' ? 24 : 28);
         assert.equal(res.data.geometry.sleeves[0].lengthCm, size === 'XS' ? 59.6 : 62.4);
@@ -83,6 +86,10 @@ test('IDM adapter sends different measured masks AND references, live laboratory
     assert.notEqual(payloads[0].data[2], payloads[1].data[2]);
     assert.match(payloads[0].data[2], /Size XS; circumference ease: chest/);
     assert.match(payloads[1].data[2], /Size XL; circumference ease: chest/);
+    assert.match(payloads[0].data[2], /Selected XS grade relative to XS: chest circumference \+0 cm/);
+    assert.match(payloads[1].data[2], /Selected XL grade relative to XS: chest circumference \+24 cm/);
+    assert.match(payloads[1].data[2], /do not reuse the XS silhouette/);
+    assert.match(payloads[1].data[2], /Projected front garment widths \(C\/2\) from the size chart/);
     assert.match(payloads[0].data[2], /left cuff must stop 6\.7 cm before wrist/);
     assert.match(payloads[0].data[2], /right cuff must stop 6\.7 cm before wrist/);
     assert.match(payloads[1].data[2], /left cuff must stop 3\.3 cm before wrist/);
@@ -123,17 +130,46 @@ test('coat fabric color is prioritized and short-arm measurements reach the prov
         if (size === 'XS') {
             assert.equal(res.data.geometry.sleeves[0].wristOffsetCm.toFixed(1), '10.7');
             assert.match(prompt, /circumference ease: chest \+32, waist \+46, hips \+30 cm/);
-            assert.match(prompt, /left cuff must cover 63% of the hand from wrist toward fingertips; leave only the final 6\.3 cm of fingertips visible/);
-            assert.match(prompt, /right cuff must cover 63% of the hand from wrist toward fingertips; leave only the final 6\.3 cm of fingertips visible/);
+            assert.match(prompt, /left calculated cuff reaches about 63% across the hand from wrist toward fingertips; keep the remaining 6\.3 cm beyond the cuff as natural skin/);
+            assert.match(prompt, /right calculated cuff reaches about 63% across the hand from wrist toward fingertips; keep the remaining 6\.3 cm beyond the cuff as natural skin/);
         } else {
             assert.equal(res.data.geometry.sleeves[0].wristOffsetCm.toFixed(1), '14.1');
             assert.equal(res.data.geometry.sleeves[0].handCoverageRatio.toFixed(2), '0.83');
             assert.match(prompt, /circumference ease: chest \+56, waist \+70, hips \+54 cm/);
-            assert.match(prompt, /left cuff must cover 83% of the hand from wrist toward fingertips; leave only the final 2\.9 cm of fingertips visible/);
-            assert.match(prompt, /right cuff must cover 83% of the hand from wrist toward fingertips; leave only the final 2\.9 cm of fingertips visible/);
+            assert.match(prompt, /left calculated cuff reaches about 83% across the hand from wrist toward fingertips; keep the remaining 2\.9 cm beyond the cuff as natural skin/);
+            assert.match(prompt, /right calculated cuff reaches about 83% across the hand from wrist toward fingertips; keep the remaining 2\.9 cm beyond the cuff as natural skin/);
         }
     }
     assert.notEqual(payloads[0].data[2], payloads[1].data[2]);
+});
+
+test('long sleeve prompt allows a full-hand cuff when the measured target reaches past fingertips', async t => {
+    const originalFetch = global.fetch;
+    const coat = catalog.getProduct('coat');
+    const xl = coat.sizes.find(row => row.size === 'XL');
+    const originalSleeveLength = xl.sleeveCm;
+    t.after(() => {
+        global.fetch = originalFetch;
+        xl.sleeveCm = originalSleeveLength;
+    });
+    xl.sleeveCm = 90;
+    const payloads = [];
+    const image = await sharp({ create: { width: 768, height: 1024, channels: 3, background: '#b5a28d' } }).png().toBuffer();
+    global.fetch = providerStub({ image, onJoin: value => { payloads.push(value); } });
+    const req = await request('XL');
+    req.body.productId = 'coat';
+    req.body.measurements = {
+        heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88,
+        shoulderCm: 36, armLengthCm: 54, handLengthCm: 17
+    };
+    const res = response();
+    await generate(req, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.data.geometry.protectedSkinRegions, 0);
+    const prompt = payloads[0].data[2];
+    assert.match(prompt, /left calculated cuff reaches the fingertips and extends \d+(?:\.\d+)? cm past them; allow the sleeve to cover the full hand/);
+    assert.match(prompt, /right calculated cuff reaches the fingertips and extends \d+(?:\.\d+)? cm past them; allow the sleeve to cover the full hand/);
+    assert.doesNotMatch(prompt, /80%|last 20|final 20/);
 });
 
 test('short-garment prompts carry product-specific measurements across all five sizes', async t => {
@@ -145,8 +181,8 @@ test('short-garment prompts carry product-specific measurements across all five 
     const wearer = { heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88, shoulderCm: 36, armLengthCm: 54, handLengthCm: 17, inseamCm: 78 };
     const products = [
         ['shirt', 'shirt-cropped-reference-v1', 'Long-sleeve cotton shirt'],
-        ['bomber', 'bomber-cropped-reference-v1', 'Bomber jacket'],
-        ['denim', 'denim-cropped-reference-v1', 'Denim jacket'],
+        ['bomber', 'bomber-cropped-reference-v1', 'Longline bomber jacket'],
+        ['denim', 'denim-cropped-reference-v1', 'Longline denim jacket'],
         ['linen', 'linen-short-sleeve-reference-v1', 'Short-sleeve linen shirt']
     ];
     for (const [productId, profileId, style] of products) {
@@ -165,18 +201,25 @@ test('short-garment prompts carry product-specific measurements across all five 
             assert.match(prompt, /body length \d+(?:\.\d+)? cm, sleeve length \d+(?:\.\d+)? cm/);
             assert.match(prompt, /circumference ease: chest/);
             assert.match(prompt, /larger sizes must add chest, waist and hip volume, not only sleeve length/);
+            assert.match(prompt, new RegExp(`Selected ${size} grade relative to XS: chest circumference`));
+            assert.match(prompt, /Projected front garment widths \(C\/2\) from the size chart/);
             assert.match(prompt, /Selected-size hem boundary: \d+(?:\.\d+)? cm below the hip line and \d+(?:\.\d+)? cm below the waist line/);
             assert.match(prompt, /selected-size hem is \d+(?:\.\d+)? cm (?:above|below|at) the measured crotch line/);
             if (productId === 'bomber') {
-                assert.match(prompt, /Bomber jacket in a longline, not cropped or waist-length cut/);
-                assert.match(prompt, /place the ribbed hem band there, not at the natural waist/);
+                assert.match(prompt, /Longline bomber jacket, not a cropped or waist-length cut/);
+                assert.match(prompt, /place the ribbed waistband at that hem, never at the natural waist/);
+                assert.match(prompt, /The short reference is for construction only and must not set the body length/);
             }
             if (productId !== 'linen') {
-                assert.match(prompt, /extend over the wrist onto the hand and never stop at the forearm/);
+                assert.match(prompt, /allow the sleeve to cover part or all of the hand when the measured cuff target reaches it/);
             }
             assert.match(prompt, /Extend the garment to this exact mask boundary; do not stop at the waist or hip when the boundary is below it/);
             assert.match(prompt, /The reference guides construction and details; it does not cap the selected-size length/);
             assert.match(prompt, /Replace the original upper-body garment throughout the marked area/);
+            assert.match(prompt, /including the shoulder caps and sleeve roots/);
+            assert.match(prompt, /The source clothing may be any color/);
+            assert.match(prompt, /leave no patches of its color, material or pattern/);
+            assert.doesNotMatch(prompt, /gray source|grey source/i);
             assert.match(prompt, /Selected-size sleeve circumferences: upper sleeve \d+(?:\.\d+)? cm; cuff \d+(?:\.\d+)? cm/);
             assert.match(prompt, /calculated (?:cuff )?reach(?: is)? \d+(?:\.\d+)? cm from the anatomical shoulder/);
             assert.doesNotMatch(prompt, /do not lengthen|cropped reference|cropped body|Short bomber jacket|Short denim jacket/i);
@@ -186,8 +229,8 @@ test('short-garment prompts carry product-specific measurements across all five 
                 assert.match(prompt, /left short sleeve ends .*; its calculated reach is \d+(?:\.\d+)? cm from the anatomical shoulder/);
                 assert.match(prompt, /right short sleeve ends .*; its calculated reach is \d+(?:\.\d+)? cm from the anatomical shoulder/);
             } else {
-                assert.match(prompt, /Long-sleeve cuff targets: left cuff/);
-                assert.match(prompt, /right cuff must/);
+                assert.match(prompt, /Long-sleeve cuff targets: left calculated cuff/);
+                assert.match(prompt, /right calculated cuff/);
             }
             bySize.push(prompt);
         }

@@ -444,18 +444,30 @@ exports.generate = async (req, res) => {
             `${zone} ${garmentCm - bodyCm >= 0 ? '+' : ''}${Number((garmentCm - bodyCm).toFixed(1))}`
         ).join(', ');
         const volumeGuidance = `Size ${assessment.size}; circumference ease: ${ease} cm. Keep the torso roomy and preserve the selected size width; larger sizes must add chest, waist and hip volume, not only sleeve length.`;
+        const xsGarment = assessment.product.sizes.find(row => row.size === 'XS');
+        const sizeDelta = key => {
+            const value = Number((assessment.garment[key] - xsGarment[key]).toFixed(1));
+            return `${value >= 0 ? '+' : ''}${value}`;
+        };
+        const frontWidths = prepared.metadata.projectedTorsoWidthsCm;
+        const sizeGradeGuidance = `Selected ${assessment.size} grade relative to XS: chest circumference ${sizeDelta('chestCm')} cm, waist ${sizeDelta('waistCm')} cm, hips ${sizeDelta('hipCm')} cm, body length ${sizeDelta('lengthCm')} cm, sleeve length ${sizeDelta('sleeveCm')} cm, upper-sleeve circumference ${sizeDelta('sleeveUpperCm')} cm, cuff circumference ${sizeDelta('cuffCm')} cm. Match the charted size differences visibly; do not reuse the XS silhouette. Projected front garment widths (C/2) from the size chart: chest ${frontWidths.chest.toFixed(1)} cm, waist ${frontWidths.waist.toFixed(1)} cm, hips ${frontWidths.hip.toFixed(1)} cm.`;
         const cuffGuidance = prepared.guide.sleeves.map(sleeve => {
             const side = sleeve.side.toLowerCase();
             const reach = `calculated cuff reach ${sleeve.effectiveSleeveCm.toFixed(1)} cm from the anatomical shoulder (${sleeve.shoulderProjectionCm.toFixed(1)} cm shoulder projection + ${sleeve.sleeveProjectionCm.toFixed(1)} cm sleeve projection)`;
+            const handLengthCm = Number(sleeve.handLengthCm);
+            const wristOffsetCm = Number(sleeve.wristOffsetCm);
             let coverage;
-            if (sleeve.handCoverageRatio >= 1) {
-                const pastFingertips = Math.max(0, sleeve.wristOffsetCm - sleeve.handLengthCm);
-                coverage = `${side} cuff must cover the entire hand and finish ${pastFingertips.toFixed(1)} cm past the fingertips; no fingers visible below cuff, never stop at the wrist`;
-            } else if (sleeve.handCoverageRatio > 0) {
-                const exposed = Math.max(0, sleeve.handLengthCm - sleeve.wristOffsetCm);
-                coverage = `${side} cuff must cover ${Math.round(sleeve.handCoverageRatio * 100)}% of the hand from wrist toward fingertips; leave only the final ${exposed.toFixed(1)} cm of fingertips visible; extend over the wrist onto the hand and never stop at the forearm`;
+            if (Number.isFinite(handLengthCm) && handLengthCm > 0 && wristOffsetCm >= handLengthCm) {
+                const pastFingertipsCm = Math.max(0, wristOffsetCm - handLengthCm);
+                coverage = `${side} calculated cuff reaches the fingertips${pastFingertipsCm > 0 ? ` and extends ${pastFingertipsCm.toFixed(1)} cm past them` : ''}; allow the sleeve to cover the full hand when this measured reach requires it; do not pull it back or extend beyond the calculated cuff`;
+            } else if (Number.isFinite(handLengthCm) && handLengthCm > 0 && wristOffsetCm > 0) {
+                const coverageRatio = Math.min(1, wristOffsetCm / handLengthCm);
+                const exposed = Math.max(0, handLengthCm - wristOffsetCm);
+                coverage = `${side} calculated cuff reaches about ${Math.round(coverageRatio * 100)}% across the hand from wrist toward fingertips; keep the remaining ${exposed.toFixed(1)} cm beyond the cuff as natural skin and follow the exact calculated endpoint`;
+            } else if (wristOffsetCm < 0) {
+                coverage = `${side} cuff must stop ${Math.abs(wristOffsetCm).toFixed(1)} cm before wrist; keep the hand visible`;
             } else {
-                coverage = `${side} cuff must stop ${Math.abs(sleeve.wristOffsetCm).toFixed(1)} cm before wrist; keep the hand visible`;
+                coverage = `${side} cuff ends at the wrist; keep the hand visible`;
             }
             return `${coverage}; ${reach}`;
         }).join('; ');
@@ -475,13 +487,13 @@ exports.generate = async (req, res) => {
                 ? `Keep ${hemLevel} trench ${clearance.toFixed(1)} cm above shoe level; do not shorten or add trousers.`
                 : `Keep measured hem; do not shorten.`;
         const appearance = [assessment.product.tryOnColor, assessment.product.garmentDescription].filter(Boolean).join(' ');
-        const replacementGuidance = 'Replace the original upper-body garment throughout the marked area. Do not leave visible pieces of the previous shirt, sweatshirt or jacket at the neck, shoulders, sides or sleeves. Preserve natural skin outside the selected garment and keep lower-body clothing unchanged.';
+        const replacementGuidance = 'Replace the original upper-body garment throughout the marked area, including the shoulder caps and sleeve roots. The source clothing may be any color: leave no patches of its color, material or pattern at the neck, shoulders, sides or sleeves unless those details appear in the exact product reference. Preserve natural anatomy and skin beyond each calculated cuff; allow the sleeve to cover part or all of the hand when the measured cuff target reaches it, and do not spill garment texture past that target. Keep lower-body clothing unchanged.';
         const sleeveMeasurements = `Selected-size sleeve circumferences: upper sleeve ${assessment.garment.sleeveUpperCm} cm; cuff ${assessment.garment.cuffCm} cm. Keep the sleeves roomy to match both measurements; do not taper them to the person's arm.`;
-        const outerwearPrompt = `${appearance}. ${replacementGuidance} Matching reference fabric color across torso, shoulders and sleeves. Follow the size mask silhouette. ${volumeGuidance} ${sleeveMeasurements} Sleeve coverage targets: ${cuffGuidance}. ${sleeveStyle}; ${fitWords}; sleeves ${assessment.garment.sleeveCm} cm from shoulder seam; preserve each calculated cuff position. ${hemGuidance} Same person, face and pose; preserve collar, pockets and closures.`;
+        const outerwearPrompt = `${appearance}. ${replacementGuidance} Matching reference fabric color across torso, shoulders and sleeves. Follow the size mask silhouette. ${volumeGuidance} ${sizeGradeGuidance} ${sleeveMeasurements} Sleeve coverage targets: ${cuffGuidance}. ${sleeveStyle}; ${fitWords}; sleeves ${assessment.garment.sleeveCm} cm from shoulder seam; preserve each calculated cuff position. ${hemGuidance} Same person, face and pose; preserve collar, pockets and closures.`;
         const shortGarmentStyle = {
             shirt: 'Long-sleeve cotton shirt; preserve its button placket and curved hem.',
-            bomber: 'Bomber jacket in a longline, not cropped or waist-length cut; extend the body to the selected-size hem and place the ribbed hem band there, not at the natural waist; preserve its cuffs and construction.',
-            denim: 'Denim jacket; preserve the straight hem, denim texture and pockets.',
+            bomber: 'Longline bomber jacket, not a cropped or waist-length cut. Extend the body to the selected-size hem below the waist; place the ribbed waistband at that hem, never at the natural waist. The short reference is for construction only and must not set the body length.',
+            denim: 'Longline denim jacket; preserve its straight hem, denim texture and four pockets, but follow the selected-size body and sleeve dimensions.',
             linen: 'Short-sleeve linen shirt; sleeves must remain short, not become long sleeves.'
         }[assessment.product.id];
         const garmentMeasurements = `Selected ${assessment.size}: garment chest ${assessment.garment.chestCm} cm, waist ${assessment.garment.waistCm} cm, hips ${assessment.garment.hipCm} cm, body length ${assessment.garment.lengthCm} cm, sleeve length ${assessment.garment.sleeveCm} cm.`;
@@ -494,7 +506,7 @@ exports.generate = async (req, res) => {
                 `${sleeve.side.toLowerCase()} short sleeve ends ${shortSleeveEnd(sleeve)}; its calculated reach is ${sleeve.effectiveSleeveCm.toFixed(1)} cm from the anatomical shoulder (${sleeve.shoulderProjectionCm.toFixed(1)} cm shoulder projection + ${sleeve.sleeveProjectionCm.toFixed(1)} cm sleeve projection)`
             ).join('; ')
             : `Long-sleeve cuff targets: ${cuffGuidance}. ${sleeveStyle}`;
-        const shortPrompt = `${appearance}. ${replacementGuidance} ${shortGarmentStyle} ${garmentMeasurements} ${volumeGuidance} ${sleeveMeasurements} ${shortSleeveGuidance}. ${hemPosition} Match reference fabric color and construction. Same person, face and pose; preserve anatomy.`;
+        const shortPrompt = `${appearance}. ${replacementGuidance} ${shortGarmentStyle} ${garmentMeasurements} ${volumeGuidance} ${sizeGradeGuidance} ${sleeveMeasurements} ${shortSleeveGuidance}. ${hemPosition} Match reference fabric color and construction. Same person, face and pose; preserve anatomy.`;
         const prompt = isOuterwear ? outerwearPrompt : shortPrompt;
         const image = await callIdm(prepared.person, prepared.garment, prompt, prepared);
         console.info(JSON.stringify({ event: 'tryon_completed', requestId, elapsedMs: Date.now() - startedAt }));
