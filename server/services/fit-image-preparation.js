@@ -56,9 +56,7 @@ async function prepareSizeInputs(person, garmentBuffer, assessment, calibration)
                 } : null
             },
             armCalibration: guide.armCalibration,
-            sleeveControl: 'catalog-circumference-mask-v3-calculated-cuff-boundary',
-            torsoControl: 'schematic-front-width-min-v1',
-            protectedSkinRegions: guide.protected.length,
+            sleeveControl: 'catalog-circumference-mask-v2',
             sleeves: guide.sleeves,
             projectedChestPx: Math.round(guide.projectedChestPx), pxPerCm: Math.round(guide.pxPerCm * 100) / 100,
             projectedTorsoWidthsCm: guide.projectedTorsoWidthsCm,

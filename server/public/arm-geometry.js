@@ -48,28 +48,6 @@
             });
             return [...left, ...right.reverse()];
         }
-        function exposedSkin(startCm) {
-            const endCm = measured.armLengthCm + measured.handLengthCm;
-            if (startCm >= endCm) return null;
-            const nodes = nodesBetween(startCm, endCm), left = [], right = [];
-            nodes.forEach((node, i) => {
-                const before = nodes[Math.max(0, i - 1)].point, after = nodes[Math.min(nodes.length - 1, i + 1)].point;
-                const length = distance(before, after);
-                if (length < 1e-8) throw new Error('Точки руки совпали: проверьте плечо, локоть и запястье.');
-                const nx = -(after.y - before.y) / length, ny = (after.x - before.x) / length;
-                let half;
-                if (node.cm < elbowCm) half = upperPx * 0.1;
-                else if (node.cm < measured.armLengthCm) half = lowerPx * 0.11;
-                else {
-                    const handProgress = Math.max(0, Math.min(1,
-                        (node.cm - measured.armLengthCm) / measured.handLengthCm));
-                    half = handPx * (0.18 - handProgress * 0.09);
-                }
-                left.push([node.point.x + nx * half, node.point.y + ny * half]);
-                right.push([node.point.x - nx * half, node.point.y - ny * half]);
-            });
-            return [...left, ...right.reverse()];
-        }
         const shift = assessment.shoulderProjectionCm;
         const endCm = shift + assessment.sleeveProjectionCm;
         const upperCircumferenceCm = Number(garment.sleeveUpperCm);
@@ -85,21 +63,15 @@
         const cuffHalfPx = cuffHalf * pxCm;
         const target = ribbon(shift, endCm, upperHalfPx, cuffHalfPx);
         const erase = ribbon(0, measured.armLengthCm, upperHalfPx, cuffHalfPx);
-        // Keep only skin beyond the calculated cuff outside the edit mask.
-        // If the size-based cuff reaches past the fingertips, leave the entire
-        // hand editable; there is no fixed hand-coverage cap.
-        const exposedSkinStartCm = endCm;
-        const protectedSkin = exposedSkin(exposedSkinStartCm);
         const nodes = nodesBetween(shift, endCm);
         const warnings = [];
         if (Object.values(sources).includes('photo-estimate')) warnings.push('Часть мерок руки оценена по фото и росту. Для более определённого расчёта заполните плечи, длину руки и кисти в лаборатории.');
         if (Number(body.armLengthCm) && Math.abs(measured.armLengthCm / photoArm - 1) > .25) warnings.push('Длина руки по обмеру заметно отличается от фото: проверьте опорные точки, рост и перспективу.');
         if (Number(body.shoulderCm) && Math.abs(measured.shoulderCm / photoShoulders - 1) > .25) warnings.push('Ширина плеч по обмеру заметно отличается от фото: проверьте анатомические плечевые точки и рост.');
         const offset = endCm - measured.armLengthCm;
-        if (offset > 0 && offset < measured.handLengthCm) warnings.push('Расчётная манжета заходит на кисть; открытая часть кисти после рассчитанного края остаётся вне маски.');
-        if (offset >= measured.handLengthCm) warnings.push('Расчётная манжета достигает кончиков пальцев или проходит дальше; полное перекрытие кисти разрешено.');
+        if (offset > 0) warnings.push('Расчётный рукав заходит на кисть: эта область может быть изменена моделью. Длина не обрезается у запястья.');
         return {
-            target, erase, protected: protectedSkin ? [protectedSkin] : [], seam: at(shift), warnings,
+            target, erase, seam: at(shift), warnings,
             metadata: { side, lengthCm: garment.sleeveCm, effectiveSleeveCm: assessment.effectiveSleeveCm,
                 start: at(shift), cuff: at(endCm), wrist, shoulder, elbow, handTip,
                 projectedLengthPx: nodes.slice(1).reduce((sum, node, i) => sum + distance(nodes[i].point, node.point), 0),
@@ -107,8 +79,6 @@
                 sleeveProjectionCm: assessment.sleeveProjectionCm,
                 shoulderProjectionCm: assessment.shoulderProjectionCm, shoulderDropCm: assessment.shoulderDropCm,
                 handCoverageRatio: assessment.handCoverageRatio, handLengthCm: measured.handLengthCm,
-                protectedSkinStartCm: protectedSkin ? exposedSkinStartCm : null,
-                protectedSkinEndCm: protectedSkin ? measured.armLengthCm + measured.handLengthCm : null,
                 upperCircumferenceCm, cuffCircumferenceCm, upperHalfCm: upperHalf, cuffHalfCm: cuffHalf,
                 upperHalfPx, cuffHalfPx,
                 sources, label: assessment.label, assumption: assessment.assumption }
