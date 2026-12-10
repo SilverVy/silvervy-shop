@@ -201,5 +201,68 @@
     "published": "2025",
     "tier": 1,
     "evidence": "research/sources/pilot-04-design2garmentcode-cvpr2025.md"
+  },
+  "lamoda-appstore": {
+    "title": "Lamoda: мода, красота, дом — App Store",
+    "url": "https://apps.apple.com/ru/app/lamoda-%D0%BC%D0%BE%D0%B4%D0%B0-%D0%BA%D1%80%D0%B0%D1%81%D0%BE%D1%82%D0%B0-%D0%B4%D0%BE%D0%BC/id777645417",
+    "published": "Version updated 2026-11-20; accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/lamoda-appstore-lookup.json"
+  },
+  "lamoda-help": {
+    "title": "Центр поддержки Lamoda",
+    "url": "https://www.lamoda.ru/help/",
+    "published": "Accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/lamoda-help.md"
+  },
+  "lamoda-return": {
+    "title": "Возврат — справка Lamoda",
+    "url": "https://www.lamoda.ru/help/easy-return/",
+    "published": "Accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/lamoda-return.md"
+  },
+  "lamoda-order-guide": {
+    "title": "Как оформить заказ — справка Lamoda",
+    "url": "https://www.lamoda.ru/help/article/oformlenie-zakaza-ru/",
+    "published": "Accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/lamoda-order.md"
+  },
+  "wildberries-appstore": {
+    "title": "WILDBERRIES — App Store",
+    "url": "https://apps.apple.com/ru/app/wildberries/id597880187",
+    "published": "Version updated 2026-11-17; accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/wildberries-appstore-lookup.json"
+  },
+  "wildberries-help": {
+    "title": "Вопросы и ответы — Wildberries",
+    "url": "https://www.wildberries.ru/services/voprosy-i-otvety",
+    "published": "Accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/wb-faq.md"
+  },
+  "wildberries-home": {
+    "title": "Интернет-магазин Wildberries",
+    "url": "https://www.wildberries.ru/",
+    "published": "Accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/wb-home.md"
+  },
+  "ozon-appstore": {
+    "title": "OZON: товары, одежда, билеты — App Store",
+    "url": "https://apps.apple.com/ru/app/ozon-%D1%82%D0%BE%D0%B2%D0%B0%D1%80%D1%8B-%D0%BE%D0%B4%D0%B5%D0%B6%D0%B4%D0%B0-%D0%B1%D0%B8%D0%BB%D0%B5%D1%82%D1%8B/id407804998",
+    "published": "Version updated 2026-11-20; accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/ozon-appstore-lookup.json"
+  },
+  "ozon-archive": {
+    "title": "Ozon homepage — Internet Archive capture",
+    "url": "https://web.archive.org/web/20260128130904/https://www.ozon.ru/",
+    "published": "Archived 2026-01-28; accessed 2026-11-24",
+    "tier": 3,
+    "evidence": "research/sources/ozon-archive-snapshot.md"
   }
 }

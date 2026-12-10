@@ -80,3 +80,15 @@ GitHub commits for Silver.Vy must be authored by SilverVy.
 **Why:** the user explicitly said all commits should come from their GitHub account.
 
 **How to apply:** before pushing, verify the author and committer names on the outgoing commit; if necessary, consolidate unpublished local commits before sending.
+
+The Silver.Vy project did not have an original task board; any board created for the project reports must be labeled as a retrospective reconstruction.
+
+**Why:** the user stated that they had not created the board and asked for a sufficiently detailed reconstructed version for the reports.
+
+**How to apply:** distinguish planned dates from verified completion dates, identify the evidence behind each status, and do not present inferred assignments or dates as an original record.
+
+Generation of the denim jacket, bomber, cotton shirt, and linen shirt must follow the selected-size hem length even when it falls below the wearer's waist or hips; a short reference image must not cap it.
+
+**Why:** the user explicitly reported that these garments stayed too short in generated images despite having no intended length restriction.
+
+**How to apply:** use the selected-size geometry as the hem target and avoid prompts that preserve a cropped source length; explain that IDM-VTON may still ignore the mask.

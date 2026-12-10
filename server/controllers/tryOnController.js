@@ -450,10 +450,10 @@ exports.generate = async (req, res) => {
             let coverage;
             if (sleeve.handCoverageRatio >= 1) {
                 const pastFingertips = Math.max(0, sleeve.wristOffsetCm - sleeve.handLengthCm);
-                coverage = `${side} cuff must cover the entire hand and finish ${pastFingertips.toFixed(1)} cm past the fingertips; no fingers visible below cuff`;
+                coverage = `${side} cuff must cover the entire hand and finish ${pastFingertips.toFixed(1)} cm past the fingertips; no fingers visible below cuff, never stop at the wrist`;
             } else if (sleeve.handCoverageRatio > 0) {
                 const exposed = Math.max(0, sleeve.handLengthCm - sleeve.wristOffsetCm);
-                coverage = `${side} cuff must cover ${Math.round(sleeve.handCoverageRatio * 100)}% of the hand from wrist toward fingertips; leave only the final ${exposed.toFixed(1)} cm of fingertips visible`;
+                coverage = `${side} cuff must cover ${Math.round(sleeve.handCoverageRatio * 100)}% of the hand from wrist toward fingertips; leave only the final ${exposed.toFixed(1)} cm of fingertips visible; extend over the wrist onto the hand and never stop at the forearm`;
             } else {
                 coverage = `${side} cuff must stop ${Math.abs(sleeve.wristOffsetCm).toFixed(1)} cm before wrist; keep the hand visible`;
             }
@@ -475,21 +475,26 @@ exports.generate = async (req, res) => {
                 ? `Keep ${hemLevel} trench ${clearance.toFixed(1)} cm above shoe level; do not shorten or add trousers.`
                 : `Keep measured hem; do not shorten.`;
         const appearance = [assessment.product.tryOnColor, assessment.product.garmentDescription].filter(Boolean).join(' ');
-        const outerwearPrompt = `${appearance}. Matching reference fabric color across torso, shoulders and sleeves. Follow the size mask silhouette. ${volumeGuidance} Sleeve coverage targets: ${cuffGuidance}. ${sleeveStyle}; ${fitWords}; sleeves ${assessment.garment.sleeveCm} cm from shoulder seam; preserve each calculated cuff position. ${hemGuidance} Same person, face and pose; preserve collar, pockets and closures.`;
+        const replacementGuidance = 'Replace the original upper-body garment throughout the marked area. Do not leave visible pieces of the previous shirt, sweatshirt or jacket at the neck, shoulders, sides or sleeves. Preserve natural skin outside the selected garment and keep lower-body clothing unchanged.';
+        const sleeveMeasurements = `Selected-size sleeve circumferences: upper sleeve ${assessment.garment.sleeveUpperCm} cm; cuff ${assessment.garment.cuffCm} cm. Keep the sleeves roomy to match both measurements; do not taper them to the person's arm.`;
+        const outerwearPrompt = `${appearance}. ${replacementGuidance} Matching reference fabric color across torso, shoulders and sleeves. Follow the size mask silhouette. ${volumeGuidance} ${sleeveMeasurements} Sleeve coverage targets: ${cuffGuidance}. ${sleeveStyle}; ${fitWords}; sleeves ${assessment.garment.sleeveCm} cm from shoulder seam; preserve each calculated cuff position. ${hemGuidance} Same person, face and pose; preserve collar, pockets and closures.`;
         const shortGarmentStyle = {
             shirt: 'Long-sleeve cotton shirt; preserve its button placket and curved hem.',
-            bomber: 'Bomber jacket; preserve its ribbed waistband, cuffs and construction.',
+            bomber: 'Bomber jacket in a longline, not cropped or waist-length cut; extend the body to the selected-size hem and place the ribbed hem band there, not at the natural waist; preserve its cuffs and construction.',
             denim: 'Denim jacket; preserve the straight hem, denim texture and pockets.',
             linen: 'Short-sleeve linen shirt; sleeves must remain short, not become long sleeves.'
         }[assessment.product.id];
         const garmentMeasurements = `Selected ${assessment.size}: garment chest ${assessment.garment.chestCm} cm, waist ${assessment.garment.waistCm} cm, hips ${assessment.garment.hipCm} cm, body length ${assessment.garment.lengthCm} cm, sleeve length ${assessment.garment.sleeveCm} cm.`;
-        const hemPosition = `Selected-size hem boundary: ${relativeHemPosition(prepared.guide.hemHipOffsetCm, 'hip')} and ${relativeHemPosition(prepared.guide.hemWaistOffsetCm, 'waist')}. Extend the garment to this exact mask boundary. The reference guides construction and details; it does not cap the selected-size length.`;
+        const hemCrotchGuidance = Number.isFinite(prepared.guide.hemCrotchOffsetCm)
+            ? ` The selected-size hem is ${relativeHemPosition(prepared.guide.hemCrotchOffsetCm, 'measured crotch')}; place the hem at this boundary, not at the natural waist.`
+            : '';
+        const hemPosition = `Selected-size hem boundary: ${relativeHemPosition(prepared.guide.hemHipOffsetCm, 'hip')} and ${relativeHemPosition(prepared.guide.hemWaistOffsetCm, 'waist')}.${hemCrotchGuidance} Extend the garment to this exact mask boundary; do not stop at the waist or hip when the boundary is below it. The reference guides construction and details; it does not cap the selected-size length.`;
         const shortSleeveGuidance = assessment.product.id === 'linen'
             ? prepared.guide.sleeves.map(sleeve =>
                 `${sleeve.side.toLowerCase()} short sleeve ends ${shortSleeveEnd(sleeve)}; its calculated reach is ${sleeve.effectiveSleeveCm.toFixed(1)} cm from the anatomical shoulder (${sleeve.shoulderProjectionCm.toFixed(1)} cm shoulder projection + ${sleeve.sleeveProjectionCm.toFixed(1)} cm sleeve projection)`
             ).join('; ')
             : `Long-sleeve cuff targets: ${cuffGuidance}. ${sleeveStyle}`;
-        const shortPrompt = `${appearance}. ${shortGarmentStyle} ${garmentMeasurements} ${volumeGuidance} ${shortSleeveGuidance}. ${hemPosition} Match reference fabric color and construction. Same person, face and pose; preserve anatomy.`;
+        const shortPrompt = `${appearance}. ${replacementGuidance} ${shortGarmentStyle} ${garmentMeasurements} ${volumeGuidance} ${sleeveMeasurements} ${shortSleeveGuidance}. ${hemPosition} Match reference fabric color and construction. Same person, face and pose; preserve anatomy.`;
         const prompt = isOuterwear ? outerwearPrompt : shortPrompt;
         const image = await callIdm(prepared.person, prepared.garment, prompt, prepared);
         console.info(JSON.stringify({ event: 'tryon_completed', requestId, elapsedMs: Date.now() - startedAt }));

@@ -94,17 +94,21 @@
         const hemY = neckY + garment.lengthCm * pxCm;
         const hemHipOffsetCm = (hemY - p.hip.y) / pxCm;
         const hemWaistOffsetCm = (hemY - p.waist.y) / pxCm;
+        const inseamCm = Number(body.inseamCm);
+        const hemCrotchOffsetCm = Number.isFinite(inseamCm) && inseamCm > 0
+            ? (hemY - (p.feet.y - inseamCm * pxCm)) / pxCm
+            : null;
         const warnings = [
             'Ширина оценена по отношению обхватов при допущении сходного поперечного сечения; ткань и 3D-драпировка не моделируются.',
-            'Рукава и проймы приближённые: обхват рукава и лекала коллекции не заданы.',
-            'Длина рукава на фото может отличаться от расчётной.'
+            'Маска рукава использует обхват рукава сверху и манжеты из таблицы изделия, но не моделирует пройму, лекало или 3D-драпировку.',
+            'IDM-VTON может отличаться от расчётной длины рукава, края манжеты и силуэта.'
         ];
         if (hemY >= p.feet.y || hemY >= height - 2 || shoulderHalf * 2 >= width * .85) {
             throw new Error('Контур не помещается в фото. Проверьте рост, макушку, подошвы и основание шеи.');
         }
         if (!Number.isFinite(garment.sleeveCm) || garment.sleeveCm <= 0) throw new Error('Для размерной примерки нужна длина рукава изделия.');
         const armPlans = ['Left', 'Right'].map(side => arms.trace({
-            points: p, side, body, garment, sleeveFit: product.sleeveFit, pxCm, chestSpan, circumScale
+            points: p, side, body, garment, sleeveFit: product.sleeveFit, pxCm
         }));
         warnings.push(...armPlans.flatMap(plan => plan.warnings));
         const [leftArm, rightArm] = armPlans;
@@ -155,7 +159,8 @@
             throw new Error('Маска выходит за кадр. Отодвиньтесь от камеры или исправьте точки.');
         }
         return { width, height, target, polygons, sleeves, armCalibration: 'anatomical-trace-v1', pxPerCm: pxCm, projectedChestPx: garment.chestCm * circumScale,
-            hemY, hemHipOffsetCm, hemWaistOffsetCm, hemClearanceCm: (p.feet.y - hemY) / pxCm,
+            hemY, hemHipOffsetCm, hemWaistOffsetCm, hemCrotchOffsetCm,
+            hemClearanceCm: (p.feet.y - hemY) / pxCm,
             warnings: [...new Set(warnings)], method: 'calibrated-mask-reference-v1' };
     }
     function svg(geometry, preview = false) {

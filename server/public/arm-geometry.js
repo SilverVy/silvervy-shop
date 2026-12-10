@@ -6,7 +6,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (fit) {
     'use strict';
     const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
-    function trace({ points, side, body, garment, sleeveFit, pxCm, chestSpan, circumScale }) {
+    function trace({ points, side, body, garment, sleeveFit, pxCm }) {
         const shoulder = points[`shoulder${side}`], elbow = points[`elbow${side}`];
         const wrist = points[`wrist${side}`], handTip = points[`handTip${side}`];
         const upperPx = distance(shoulder, elbow), lowerPx = distance(elbow, wrist);
@@ -50,10 +50,19 @@
         }
         const shift = assessment.shoulderProjectionCm;
         const endCm = shift + assessment.sleeveProjectionCm;
-        const topHalf = chestSpan * .16 + Math.max(0, garment.chestCm - Number(body.chestCm)) * circumScale * .06;
-        const cuffHalf = topHalf * .65;
-        const target = ribbon(shift, endCm, topHalf, cuffHalf);
-        const erase = ribbon(0, measured.armLengthCm, topHalf, topHalf * .65);
+        const upperCircumferenceCm = Number(garment.sleeveUpperCm);
+        const cuffCircumferenceCm = Number(garment.cuffCm);
+        if (![upperCircumferenceCm, cuffCircumferenceCm].every(value => Number.isFinite(value) && value > 0)) {
+            throw new Error('Для маски рукава нужны обхваты рукава сверху и у манжеты из таблицы изделия.');
+        }
+        // Match the schematic's circumference projection instead of estimating
+        // sleeve width from a fixed fraction of the wearer's chest.
+        const upperHalf = upperCircumferenceCm / (2 * Math.PI);
+        const cuffHalf = cuffCircumferenceCm / (2 * Math.PI);
+        const upperHalfPx = upperHalf * pxCm;
+        const cuffHalfPx = cuffHalf * pxCm;
+        const target = ribbon(shift, endCm, upperHalfPx, cuffHalfPx);
+        const erase = ribbon(0, measured.armLengthCm, upperHalfPx, cuffHalfPx);
         const nodes = nodesBetween(shift, endCm);
         const warnings = [];
         if (Object.values(sources).includes('photo-estimate')) warnings.push('Часть мерок руки оценена по фото и росту. Для более определённого расчёта заполните плечи, длину руки и кисти в лаборатории.');
@@ -70,6 +79,8 @@
                 sleeveProjectionCm: assessment.sleeveProjectionCm,
                 shoulderProjectionCm: assessment.shoulderProjectionCm, shoulderDropCm: assessment.shoulderDropCm,
                 handCoverageRatio: assessment.handCoverageRatio, handLengthCm: measured.handLengthCm,
+                upperCircumferenceCm, cuffCircumferenceCm, upperHalfCm: upperHalf, cuffHalfCm: cuffHalf,
+                upperHalfPx, cuffHalfPx,
                 sources, label: assessment.label, assumption: assessment.assumption }
         };
     }

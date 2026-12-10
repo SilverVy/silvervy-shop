@@ -3,3 +3,4 @@
 - [Hugging Face try-on quotas](huggingface-tryon-quotas.md) — public ZeroGPU Spaces can return empty results when shared inference quota is exhausted.
 - [Portable npm locks](portable-npm-locks.md) — successful Replit installs can leave private registry URLs that break external builds; verify portability separately.
 - [Git history safety guard](git-history-safety-guard.md) — unpublished history rewrites may require the explicit Replit Git safety override.
+- [Confirmed upperwear contour](fit-schematic-design.md) — the user said the continuous shoulder-to-sleeve contour was much better; preserve it while removing optional inner marks.

@@ -70,7 +70,9 @@ test('IDM adapter sends different measured masks AND references, live laboratory
         assert.equal(res.data.sizeConditioning, 'calibrated-mask-reference-v1');
         assert.equal(res.data.geometry.measurements.chestCm, 100, 'must use laboratory, not stored profile measurement');
         assert.equal(res.data.geometry.measurements.heightCm, 178);
-        assert.equal(res.data.geometry.sleeveControl, 'independent-axis-v1');
+        assert.equal(res.data.geometry.sleeveControl, 'catalog-circumference-mask-v2');
+        assert.equal(res.data.geometry.sleeves[0].upperCircumferenceCm, size === 'XS' ? 42 : 50);
+        assert.equal(res.data.geometry.sleeves[0].cuffCircumferenceCm, size === 'XS' ? 24 : 28);
         assert.equal(res.data.geometry.sleeves[0].lengthCm, size === 'XS' ? 59.6 : 62.4);
         assert.equal(res.data.geometry.armCalibration, 'anatomical-trace-v1');
         assert.equal(res.data.geometry.measurements.armLengthCm, 70);
@@ -87,6 +89,8 @@ test('IDM adapter sends different measured masks AND references, live laboratory
     assert.match(payloads[1].data[2], /right cuff must stop 3\.3 cm before wrist/);
     for (const prompt of payloads.map(payload => payload.data[2])) {
         assert.match(prompt, /larger sizes must add chest, waist and hip volume, not only sleeve length/);
+        assert.match(prompt, /Selected-size sleeve circumferences: upper sleeve \d+(?:\.\d+)? cm; cuff \d+(?:\.\d+)? cm/);
+        assert.match(prompt, /Replace the original upper-body garment throughout the marked area/);
         assert.match(prompt, /Same person, face and pose/);
     }
     assert.equal(payloads[0].data[6], payloads[1].data[6]);
@@ -138,7 +142,7 @@ test('short-garment prompts carry product-specific measurements across all five 
     const payloads = [];
     const image = await sharp({ create: { width: 768, height: 1024, channels: 3, background: '#b5a28d' } }).png().toBuffer();
     global.fetch = providerStub({ image, onJoin: value => { payloads.push(value); } });
-    const wearer = { heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88, shoulderCm: 36, armLengthCm: 54, handLengthCm: 17 };
+    const wearer = { heightCm: 165, chestCm: 82, waistCm: 64, hipCm: 88, shoulderCm: 36, armLengthCm: 54, handLengthCm: 17, inseamCm: 78 };
     const products = [
         ['shirt', 'shirt-cropped-reference-v1', 'Long-sleeve cotton shirt'],
         ['bomber', 'bomber-cropped-reference-v1', 'Bomber jacket'],
@@ -162,8 +166,18 @@ test('short-garment prompts carry product-specific measurements across all five 
             assert.match(prompt, /circumference ease: chest/);
             assert.match(prompt, /larger sizes must add chest, waist and hip volume, not only sleeve length/);
             assert.match(prompt, /Selected-size hem boundary: \d+(?:\.\d+)? cm below the hip line and \d+(?:\.\d+)? cm below the waist line/);
-            assert.match(prompt, /Extend the garment to this exact mask boundary/);
+            assert.match(prompt, /selected-size hem is \d+(?:\.\d+)? cm (?:above|below|at) the measured crotch line/);
+            if (productId === 'bomber') {
+                assert.match(prompt, /Bomber jacket in a longline, not cropped or waist-length cut/);
+                assert.match(prompt, /place the ribbed hem band there, not at the natural waist/);
+            }
+            if (productId !== 'linen') {
+                assert.match(prompt, /extend over the wrist onto the hand and never stop at the forearm/);
+            }
+            assert.match(prompt, /Extend the garment to this exact mask boundary; do not stop at the waist or hip when the boundary is below it/);
             assert.match(prompt, /The reference guides construction and details; it does not cap the selected-size length/);
+            assert.match(prompt, /Replace the original upper-body garment throughout the marked area/);
+            assert.match(prompt, /Selected-size sleeve circumferences: upper sleeve \d+(?:\.\d+)? cm; cuff \d+(?:\.\d+)? cm/);
             assert.match(prompt, /calculated (?:cuff )?reach(?: is)? \d+(?:\.\d+)? cm from the anatomical shoulder/);
             assert.doesNotMatch(prompt, /do not lengthen|cropped reference|cropped body|Short bomber jacket|Short denim jacket/i);
             assert.ok(res.data.geometry.hemHipOffsetCm > 0);

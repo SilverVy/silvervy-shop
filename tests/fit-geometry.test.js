@@ -22,6 +22,22 @@ test('size AND laboratory circumference and height change the image-space geomet
     assert.ok(build('M', { ...body, heightCm: 190 }).hemY < build('M').hemY);
     assert.notDeepEqual(build('M', { ...body, waistCm: 90 }), build('M'));
 });
+test('selected hem position uses the measured inseam when one is available', () => {
+    const bomber = catalog.getProduct('bomber');
+    const wearer = { ...body, inseamCm: 82 };
+    const assessment = assessRequest({ productId: 'bomber', size: 'XL', measurements: wearer });
+    const withInseam = geometry.build({
+        product: bomber, garment: assessment.garment, body: wearer,
+        points: geometry.defaults, width: 768, height: 1024
+    });
+    const crotchY = geometry.defaults.feet.y * 1024 - wearer.inseamCm * withInseam.pxPerCm;
+    assert.equal(withInseam.hemCrotchOffsetCm, (withInseam.hemY - crotchY) / withInseam.pxPerCm);
+    const withoutInseam = geometry.build({
+        product: bomber, garment: assessment.garment, body,
+        points: geometry.defaults, width: 768, height: 1024
+    });
+    assert.equal(withoutInseam.hemCrotchOffsetCm, null);
+});
 test('sleeve endpoints follow sleeve centimetres without collapsing at the wrist', () => {
     const context = { product, body, points: geometry.defaults, width: 768, height: 1024 };
     const base = product.sizes.find(row => row.size === 'M');
@@ -69,7 +85,7 @@ test('garment mask bridges the verified anatomical shoulder to the dropped seam'
     assert.ok(after.subarray(0, Math.floor(geometry.defaults.neck.y * 1024 - 2) * 768).every(value => value === 0),
         'shoulder expansion must not expose the face region to editing');
 });
-test('sleeve-only changes alter trusted reference pixels without stretching the torso', async () => {
+test('sleeve-only changes alter the measured target mask without stretching the reference', async () => {
     const person = { buffer: await sharp({ create: { width: 768, height: 1024, channels: 3, background: '#123456' } }).png().toBuffer() };
     const reference = await fs.readFile('server/public/media/collection/shirt-front.jpg');
     const base = assessRequest({ productId: 'shirt', size: 'M', measurements: body });
@@ -77,11 +93,13 @@ test('sleeve-only changes alter trusted reference pixels without stretching the 
     const prepared = await prepareSizeInputs(person, reference, base, calibration);
     const changed = await prepareSizeInputs(person, reference, { ...base, garment: { ...base.garment, sleeveCm: 57 } }, calibration);
     assert.equal(prepared.metadata.referenceScaleY, changed.metadata.referenceScaleY);
-    assert.equal(changed.metadata.referenceSleeves[0].sleeveRatio, 57 / 61);
-    assert.ok(!prepared.garment.buffer.equals(changed.garment.buffer), 'real image input must change, not only text');
-    const bodyPatch = buffer => sharp(buffer).extract({ left: 345, top: 350, width: 70, height: 300 }).raw().toBuffer();
-    assert.deepEqual(await bodyPatch(prepared.garment.buffer), await bodyPatch(changed.garment.buffer));
+    assert.deepEqual(prepared.garment.buffer, changed.garment.buffer, 'do not stretch sleeve pixels in the reference');
     assert.deepEqual(prepared.guide.target[0], changed.guide.target[0]);
+    assert.notDeepEqual(prepared.guide.sleeves[0].cuff, changed.guide.sleeves[0].cuff);
+    assert.equal(prepared.guide.sleeves[0].upperCircumferenceCm, base.garment.sleeveUpperCm);
+    assert.equal(prepared.guide.sleeves[0].cuffCircumferenceCm, base.garment.cuffCm);
+    assert.equal(prepared.guide.sleeves[0].upperHalfCm, base.garment.sleeveUpperCm / (2 * Math.PI));
+    assert.equal(prepared.guide.sleeves[0].cuffHalfCm, base.garment.cuffCm / (2 * Math.PI));
 });
 test('short garments use item-specific cropped references and size-dependent length, volume, and sleeves', async () => {
     const source = await sharp({ create: { width: 768, height: 1024, channels: 3, background: '#123456' } }).png().toBuffer();
@@ -117,10 +135,13 @@ test('short garments use item-specific cropped references and size-dependent len
             assert.ok(current.guide.hemHipOffsetCm > previous.guide.hemHipOffsetCm, `${productId}: selected hem moves below the hip line`);
             assert.ok(current.guide.hemHipOffsetCm > 0, `${productId}: selected hem can extend below the hips`);
             assert.ok(current.guide.hemWaistOffsetCm > 0, `${productId}: selected hem can extend below the waist`);
+            assert.ok(current.guide.sleeves[0].upperHalfCm > previous.guide.sleeves[0].upperHalfCm,
+                `${productId}: sleeve mask uses the graded garment upper circumference`);
+            assert.ok(current.guide.sleeves[0].cuffHalfCm > previous.guide.sleeves[0].cuffHalfCm,
+                `${productId}: sleeve mask uses the graded garment cuff circumference`);
             assert.ok(current.guide.target[0].some(([, y]) => Math.abs(y - current.guide.hemY) < 1e-6),
                 `${productId}: repaint mask reaches the selected-size hem`);
             assert.ok(previous.guide.sleeves[0].lengthCm < current.guide.sleeves[0].lengthCm, `${productId}: sleeve length changes`);
-            assert.ok(previous.metadata.referenceSleeves[0].sleeveRatio < current.metadata.referenceSleeves[0].sleeveRatio);
             assert.notDeepEqual(previous.garment.buffer, current.garment.buffer, `${productId}: reference image must change by size`);
         }
     }

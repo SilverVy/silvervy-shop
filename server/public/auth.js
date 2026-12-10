@@ -50,7 +50,8 @@ document.addEventListener('DOMContentLoaded', function() {
                             <label>Обхват груди, см<input name="chestCm" type="number" min="${measurementLimits.chestCm[0]}" max="${measurementLimits.chestCm[1]}" step="0.1" required></label>
                             <label>Обхват талии, см<input name="waistCm" type="number" min="${measurementLimits.waistCm[0]}" max="${measurementLimits.waistCm[1]}" step="0.1" required></label>
                             <label>Обхват бёдер, см<input name="hipCm" type="number" min="${measurementLimits.hipCm[0]}" max="${measurementLimits.hipCm[1]}" step="0.1" required></label>
-                            <label>Длина внутреннего шва, см<input name="inseamCm" type="number" min="${measurementLimits.inseamCm[0]}" max="${measurementLimits.inseamCm[1]}" step="0.1"></label>
+                            <label>Длина ноги по внутреннему шву, см · необязательно<input name="inseamCm" type="number" min="${measurementLimits.inseamCm[0]}" max="${measurementLimits.inseamCm[1]}" step="0.1"></label>
+                            <small>От паха до пола по внутренней стороне ноги. Для силуэта в лаборатории можно не указывать.</small>
                             <label>Ширина плеч, см · необязательно<input name="shoulderCm" type="number" min="${measurementLimits.shoulderCm[0]}" max="${measurementLimits.shoulderCm[1]}" step="0.1"></label>
                             <small>По спине между плечевыми точками, не по швам одежды.</small>
                             <label>Длина руки, см · необязательно<input name="armLengthCm" type="number" min="${measurementLimits.armLengthCm[0]}" max="${measurementLimits.armLengthCm[1]}" step="0.1"></label>

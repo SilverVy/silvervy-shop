@@ -350,3 +350,143 @@ mtime_ms = 1794500201272
 storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/0c5a05d0-eb78-4083-9fe5-2e6df034ce3f/de3053cd-f8d2-4cbc-8f4f-9b637447cea3"
 storage_version_token = "1794500436628772"
 content_type = "image/png"
+
+[[outputs]]
+id = "JMSHaQnVF_cQzLH7rEgX0"
+uri = "file://research/silvervy-analogs-notes.md"
+type = "text"
+title = "Заметки об аналогах Silver.Vy"
+description = "План и проверочные вопросы для раздела отчёта о Lamoda, Wildberries и Ozon."
+logical_id = "a5b4d850-597b-4e17-b55e-a18c42a95079"
+content_hash = "sha256:7df93560d83657708a8b8fea5701db0c6f4bfb405c62faaac98dd4578467b9dc"
+size = 3509
+mtime_ms = 1795528845456
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/a5b4d850-597b-4e17-b55e-a18c42a95079/d6cdc246-7770-4b8f-9dde-12b9bff3980a"
+storage_version_token = "1795528856295276"
+content_type = "text/markdown"
+
+[[outputs]]
+id = "jTQzcOGWY6thz3y-A7nBk"
+uri = "file://generated-artifacts/silvervy-reports/01_%D0%A2%D0%B5%D1%85%D0%BD%D0%BE%D0%BB%D0%BE%D0%B3%D0%B8%D0%B8_SilverVy.docx"
+type = "word_document"
+title = "Отчёт 1 — технологии и инструменты"
+description = "Стек клиентской и серверной частей, обоснование выбора, схема архитектуры и ограничения учебной размерной генерации."
+logical_id = "9857ad62-3310-4c2a-9187-078ba02e710d"
+content_hash = "sha256:8083c6a8a2d141c2be9826be461ebe2fe023b04ee1ea29fb4d23ccce6ecbb135"
+size = 121948
+mtime_ms = 1795531477968
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/9857ad62-3310-4c2a-9187-078ba02e710d/e4044142-47f4-4c4b-b649-6a8d8cc88984"
+storage_version_token = "1795531578424017"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "AcHZfcoJhWkQ2KQhQA73D"
+uri = "file://generated-artifacts/silvervy-reports/02_%D0%90%D0%BD%D0%B0%D0%BB%D0%BE%D0%B3%D0%B8_SilverVy.docx"
+type = "word_document"
+title = "Отчёт 2 — анализ аналогов"
+description = "Функциональное сравнение Lamoda, Wildberries и Ozon; встроены официальные скриншоты приложений и отдельно отмечена архивная веб-страница Ozon."
+logical_id = "e5e0f88e-8fcb-4057-80bb-4e88394620ac"
+content_hash = "sha256:a16bb22416c8d3161f17480a0e24ddec5e2b212782c74c6fb4f083b0cfa2aec5"
+size = 1507129
+mtime_ms = 1795531478096
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/e5e0f88e-8fcb-4057-80bb-4e88394620ac/e861d254-5eb5-4e93-b971-dedda0b80aa3"
+storage_version_token = "1795531579130831"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "o-3fOMLX9LzxsajMeGkRx"
+uri = "file://generated-artifacts/silvervy-reports/03_%D0%A1%D1%82%D1%80%D1%83%D0%BA%D1%82%D1%83%D1%80%D0%B0_%D0%BA%D0%BE%D0%B4%D0%B0_SilverVy.docx"
+type = "word_document"
+title = "Отчёт 3 — структура программного кода"
+description = "Перечень основных моделей, классов и функций серверной и клиентской частей без включения исходного кода."
+logical_id = "bae4a0b3-8f98-4efe-a06c-6d5d91f5175b"
+content_hash = "sha256:600120a0063aabb2af61ecfcfd5966b0b692ab6f3a9c4eeca9473a2d3201f798"
+size = 121360
+mtime_ms = 1795531478200
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/bae4a0b3-8f98-4efe-a06c-6d5d91f5175b/a8d36053-85dc-47ff-98c2-90bacda1be99"
+storage_version_token = "1795531579802640"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "aHvY4-teEh9SZI7_4-XlH"
+uri = "file://generated-artifacts/silvervy-reports/04_%D0%90%D0%BD%D0%B0%D0%BB%D0%B8%D0%B7_%D0%BF%D0%BB%D0%B0%D0%BD%D0%B0_SilverVy.docx"
+type = "word_document"
+title = "Отчёт 4 — анализ плана управления"
+description = "Разбор заинтересованных сторон, рисков, коммуникаций, персонала, сроков и рекомендаций после расширения проекта."
+logical_id = "37aea1fd-9403-402e-b05e-22bc17cb21e0"
+content_hash = "sha256:ee1c8a349a44a3d8662656b28af52b5aa59fcab41341c4c8e1d6456e2a566622"
+size = 49232
+mtime_ms = 1795531478356
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/37aea1fd-9403-402e-b05e-22bc17cb21e0/6509ab27-5a0a-4555-9f6d-b87b83d6a9ca"
+storage_version_token = "1795531580653802"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "DxDqjSX1myPJzpRRI3d8E"
+uri = "file://generated-artifacts/silvervy-reports/05_%D0%A0%D0%B0%D0%B1%D0%BE%D1%82%D1%8B_%D1%83%D1%87%D0%B0%D1%81%D1%82%D0%BD%D0%B8%D0%BA%D0%B0_SilverVy.docx"
+type = "word_document"
+title = "Отчёт 5 — работы участника проекта"
+description = "Сводка работ единственного участника с разделением документальных, кодовых и сообщённых автором подтверждений."
+logical_id = "323c2383-0698-4a2c-a11e-43a03f603c9f"
+content_hash = "sha256:15b7a72b1906565f9d5defb07ac70b5924d3229d2ffbc16c8aa69392b81aae7d"
+size = 44353
+mtime_ms = 1795531478448
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/323c2383-0698-4a2c-a11e-43a03f603c9f/2a2ae9b6-e80c-4b38-923a-6aace9cb803e"
+storage_version_token = "1795531581341847"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "cCch4we_xtN-Dm1grYrIv"
+uri = "file://generated-artifacts/silvervy-reports/%D0%94%D0%BE%D1%81%D0%BA%D0%B0_%D0%BF%D1%80%D0%BE%D0%B5%D0%BA%D1%82%D0%B0_SilverVy_%D1%80%D0%B5%D1%82%D1%80%D0%BE%D1%81%D0%BF%D0%B5%D0%BA%D1%82%D0%B8%D0%B2%D0%BD%D0%B0%D1%8F.xlsx"
+type = "table"
+title = "Ретроспективная доска проекта Silver.Vy"
+description = "Редактируемая Excel-доска на 16 задач, с отдельными пояснениями и исходным календарным планом; не выдается за оригинальную доску."
+logical_id = "41b9f23d-e356-432f-b123-dda738707a29"
+content_hash = "sha256:e594dce2a6e626f5b784a12ce967560ca40f284dc0f40b52566a475929f8ff23"
+size = 17031
+mtime_ms = 1795531478517
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/41b9f23d-e356-432f-b123-dda738707a29/481672e2-e79a-4ad2-8d1f-68f15b319b30"
+storage_version_token = "1795531582001782"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "j_TI2i9CE8kXAxu5thZTl"
+uri = "file://docs/silvervy-fit-generation-technical-dossier.md"
+type = "text"
+title = "Обновлённый технический справочник Silver.Vy"
+description = "Добавлено объяснение найденной ошибки: обхват руки терялся между лабораторией, аккаунтом и схемой."
+logical_id = "d0039d02-ae03-4ce4-9ddf-b1cff56d48de"
+content_hash = "sha256:55233d7216edc78a03ef8cbcd66c720320755cf56dda93a87d7bb35a0d9d7017"
+size = 136529
+mtime_ms = 1796833416416
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/d0039d02-ae03-4ce4-9ddf-b1cff56d48de/d916ca6b-f903-45fa-bf2a-1f1c4acc65d0"
+storage_version_token = "1796833475790299"
+content_type = "text/markdown"
+
+[[outputs]]
+id = "FSSnyA1Anphx4nVwpHR_E"
+uri = "file://generated-artifacts/tryon/live-fit-diagnostic-sheet.png"
+type = "image"
+title = "Результаты повторной генерации"
+description = "Семь результатов на загруженном фото: размеры джинсовки, бомбера, пальто и льняной рубашки."
+logical_id = "9dee6893-0276-4baf-9fda-d7943822a839"
+content_hash = "sha256:450235ea44c012a258a3b0998ee267b10744e89f4a357525b795a88339b288f6"
+size = 335996
+mtime_ms = 1796913495695
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/9dee6893-0276-4baf-9fda-d7943822a839/1d4cf395-8043-4ded-8034-987d6d02f0bc"
+storage_version_token = "1796913514832469"
+content_type = "image/png"
+
+[[outputs]]
+id = "9cN41IB7fqmu-4fnGkXQI"
+uri = "file://generated-artifacts/tryon/live-fit-results.zip"
+type = "unspecified"
+title = "Полноразмерные результаты генерации"
+description = "Архив семи новых изображений, созданных через IDM-VTON для сравнения."
+logical_id = "6c7a6541-fe7a-47b1-a10c-852106723be4"
+content_hash = "sha256:1e0db7cf744fa349481fc63202a9d5522ddbd1f377d3cbe0c4aae9e408a8e313"
+size = 3831849
+mtime_ms = 1796913495887
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:dbeec2a7-08f7-4644-88a4-2c928c7b2776/6c7a6541-fe7a-47b1-a10c-852106723be4/b1734183-103a-4c02-84bc-cc8958364d8d"
+storage_version_token = "1796913515624417"
+content_type = "application/octet-stream"
