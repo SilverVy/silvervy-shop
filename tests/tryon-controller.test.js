@@ -213,20 +213,51 @@ test('quota and missing image failures do not return fabricated success', async 
     }
 });
 
-test('corrupted images and bottoms are rejected before contacting provider', async t => {
+test('corrupt images are rejected while trousers use IDM manual lower-body masks', async t => {
     const original = global.fetch;
     t.after(() => { global.fetch = original; });
     global.fetch = async () => { throw new Error('Provider should not be called'); };
-    const req = await request();
+    let req = await request();
     const fakeJpeg = Buffer.alloc(20); fakeJpeg[0] = 255; fakeJpeg[1] = 216; fakeJpeg[2] = 255;
     req.body.personImage = 'data:image/jpeg;base64,' + fakeJpeg.toString('base64');
     const corrupt = response();
     await generate(req, corrupt);
     assert.equal(corrupt.statusCode, 400);
+    const image = await fs.readFile('server/public/media/collection/trousers-model.jpg');
+    const requests = [];
+    global.fetch = providerStub({
+        image: await sharp(image).resize(768, 1024).png().toBuffer(),
+        onJoin: data => requests.push(data)
+    });
+    req = await request();
     req.body.productId = 'trousers';
+    req.body.size = 'M';
+    req.body.personImage = 'data:image/jpeg;base64,' + image.toString('base64');
+    req.body.measurements = { heightCm: 165, waistCm: 84, hipCm: 100, thighCm: 50, inseamCm: 70 };
+    req.body.calibration = { confirmed: true, points: structuredClone(geometry.bottomDefaults) };
     const bottoms = response();
     await generate(req, bottoms);
-    assert.equal(bottoms.statusCode, 422);
+    assert.equal(bottoms.statusCode, 200, JSON.stringify(bottoms.data));
+    assert.equal(bottoms.data.provider, 'IDM-VTON');
+    assert.equal(bottoms.data.sizeConditioning, 'idm-vton-manual-lower-body-mask-v3');
+    assert.equal(bottoms.data.geometry.preprocessing.mode, 'bottoms');
+    assert.equal(bottoms.data.geometry.outseamCm, 106);
+    assert.equal(bottoms.data.geometry.inseamCm, 77);
+    assert.equal(bottoms.data.geometry.measurements.inseamCm, 70);
+    assert.ok(bottoms.data.geometry.preprocessing.bottomPaddingPx > 0,
+        'a longer selected outseam extends the photo canvas instead of being clipped');
+    const payload = requests[0].data;
+    assert.equal(payload.length, 7);
+    assert.equal(payload[3], false, 'provider automatic upper-body mask must be disabled');
+    assert.equal(payload[4], false);
+    assert.equal(payload[0].layers[0].path, '/mask.png', 'the custom lower-body mask is supplied as an editor layer');
+    assert.match(payload[2], /full outseam 106 cm from waistband to hem/);
+    assert.match(payload[2], /body inseam is not a shortening limit/);
+    assert.match(payload[2], new RegExp(`extends ${bottoms.data.geometry.hemBeyondSoleCm} cm below the calibrated bottom of the shoe soles`));
+    assert.match(payload[2], /folds and fabric pooling in proportion to this exact excess/);
+    assert.match(payload[2], /do not impose a fixed maximum or minimum amount of pooling/);
+    assert.doesNotMatch(payload[2], /small natural break|large accordion|hide the shoe sole/i);
+    assert.doesNotMatch(payload[2], /body inseam: 70/);
 });
 
 test('concurrent requests for one user are rate-limited and lock is released', async t => {

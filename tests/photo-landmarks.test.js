@@ -14,6 +14,7 @@ function samplePose() {
         11: landmark(.42, .22), 13: landmark(.35, .38), 15: landmark(.31, .52),
         12: landmark(.58, .22), 14: landmark(.65, .38), 16: landmark(.69, .52),
         23: landmark(.47, .5), 24: landmark(.53, .5),
+        25: landmark(.46, .70), 26: landmark(.54, .70),
         27: landmark(.44, .92), 28: landmark(.56, .92),
         29: landmark(.44, .94), 30: landmark(.56, .94),
         31: landmark(.43, .96), 32: landmark(.57, .96)
@@ -58,4 +59,17 @@ test('photo pose rejects an unclear or partial arm instead of silently reusing i
     const pose = samplePose();
     pose[14] = landmark(.65, .38, 0.1);
     assert.throws(() => mapLandmarks(pose, [], null, geometry.defaults), /оба плеча, локтя и запястья/);
+});
+
+test('lower-body photo landmarks map knees and ankles without requiring arm points', () => {
+    const result = mapLandmarks(samplePose(), [], null, geometry.bottomDefaults, 'bottoms');
+    assert.equal(result.points.kneeLeft.x, .46);
+    assert.equal(result.points.kneeRight.x, .54);
+    assert.equal(result.points.ankleLeft.x, .44);
+    assert.equal(result.points.ankleRight.x, .56);
+    assert.ok(result.points.crotch.y > result.points.hipLeft.y);
+    assert.ok(result.points.crotch.y < result.points.kneeLeft.y);
+    assert.equal(result.automaticKeys.length + result.estimatedKeys.length, Object.keys(geometry.bottomDefaults).length);
+    assert.ok(!Object.hasOwn(result.points, 'wristLeft'));
+    assert.ok(result.warnings.some(message => message.includes('оценены по позе')));
 });

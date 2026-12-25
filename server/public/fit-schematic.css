@@ -93,6 +93,27 @@
 .schematic .sv-schematic-svg .svs-person-head,
 .schematic .sv-schematic-svg .svs-person-neck { fill: #c7b8a8; }
 .schematic .sv-schematic-svg .svs-person { opacity: .72; }
+.schematic .sv-schematic-svg.svs-bottoms .svs-bottom-details {
+  fill: none;
+  stroke: #5b493c;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .82;
+  vector-effect: non-scaling-stroke;
+}
+.schematic .sv-schematic-svg.svs-bottoms .svs-bottom-fly { stroke-width: 1.5; }
+.schematic .sv-schematic-svg.svs-bottoms .svs-bottom-crease { opacity: .48; }
+.schematic .sv-schematic-svg.svs-bottoms .svs-bottom-waistband {
+  fill: #6f5645;
+  fill-opacity: .13;
+}
+.schematic .sv-schematic-svg.svs-bottoms .svs-bottom-button {
+  fill: #6f5645;
+  stroke: #554437;
+  stroke-width: .45;
+  vector-effect: non-scaling-stroke;
+}
 .schematic .sv-schematic-svg.svs-has-person .svs-garment,
 .schematic .sv-schematic-svg.svs-has-person .svs-sleeve-outline { fill-opacity: .42; }
 .schematic .sv-schematic-svg.svs-has-person .svs-person-torso,
@@ -141,6 +162,12 @@
   line-height: 1.45;
 }
 .schematic .svs-leg-estimate { margin: 7px 0 0 30px; }
+.schematic .svs-bottom-errors {
+  margin: 7px 0 0 30px;
+  color: #963f34;
+  font-size: .72rem;
+  line-height: 1.45;
+}
 .schematic .sv-schematic-svg .svs-contour-detail {
   fill: none;
   stroke: #626a51;

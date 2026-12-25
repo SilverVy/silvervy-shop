@@ -76,28 +76,33 @@
             color: 'Коричневый', tone: '#89735e', price: 8900, garmentDescription: 'wide leg trousers',
             composition: '60% хлопок, 40% лён',
             description: 'Широкие брюки с защипами и прямыми штанинами. Посадка на талии, пояс без эластичной вставки, карманы в боковых швах.',
-            base: { waistCm: 86, hipCm: 116, thighCm: 72, inseamCm: 79, lengthCm: 108 },
+            legOpeningRatio: 0.96,
+            base: { waistCm: 86, hipCm: 116, thighCm: 72, inseamCm: 77, lengthCm: 106 },
             increments: { waistCm: 4, hipCm: 4, thighCm: 2, inseamCm: 1, lengthCm: 1.5 },
-            ease: { waistCm: [0, 4], hipCm: [10, 22] }
+            ease: { waistCm: [0, 4], hipCm: [10, 22], thighCm: [12, 20] }
         },
         {
             id: 'linen-trousers', page: 'product-linen_trousers.html', name: 'Светло-бежевые льняные брюки', category: 'bottoms', group: 'bottoms',
             color: 'Светло-бежевый', tone: '#c9c1af', price: 7900, garmentDescription: 'linen trousers',
             composition: '100% лён',
             description: 'Льняные брюки свободного прямого кроя с защипами и застёжкой на пуговицу. Удлинённые штанины, ровный пояс и мягкие складки.',
-            base: { waistCm: 86, hipCm: 118, thighCm: 74, inseamCm: 80, lengthCm: 109 },
+            legOpeningRatio: 0.94,
+            base: { waistCm: 86, hipCm: 118, thighCm: 74, inseamCm: 78, lengthCm: 107 },
             increments: { waistCm: 4, hipCm: 4, thighCm: 2, inseamCm: 1, lengthCm: 1.5 },
-            ease: { waistCm: [0, 4], hipCm: [12, 24] }
+            ease: { waistCm: [0, 4], hipCm: [12, 24], thighCm: [14, 22] }
         }
     ];
-    const products = definitions.map(({ base, increments, ...product }) => ({
+    const products = definitions.map(({ base, increments, legOpeningRatio, ...product }) => ({
         ...product,
+        ...(legOpeningRatio ? { legOpeningRatio } : {}),
         images: {
             front: `media/collection/${product.id}-front.jpg`,
             display: `media/collection/${product.id}-front-cutout.png`,
             model: `media/collection/${product.id}-model.jpg`
         },
-        sizes: grade(base, increments)
+        sizes: grade(base, increments).map(row => legOpeningRatio
+            ? { ...row, legOpeningCm: Math.round(row.thighCm * legOpeningRatio * 10) / 10 }
+            : row)
     }));
     return {
         products,
@@ -106,7 +111,8 @@
             chestCm: 'Обхват груди', waistCm: 'Обхват талии', hipCm: 'Обхват бёдер',
             shoulderCm: 'Ширина плеч', lengthCm: 'Длина изделия', sleeveCm: 'Длина рукава',
             sleeveUpperCm: 'Обхват рукава сверху', cuffCm: 'Обхват рукава у манжеты',
-            thighCm: 'Обхват бедра', inseamCm: 'Внутренний шов'
+            thighCm: 'Обхват бедра штанины', legOpeningCm: 'Расчётный обхват низа штанины',
+            inseamCm: 'Внутренний шов'
         }
     };
 });

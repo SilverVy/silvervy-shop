@@ -15,6 +15,9 @@ function assessRequest(body = {}, { forGeneration = false } = {}) {
     }
     const product = catalog.getProduct(String(body.productId || ''));
     if (!product) throw new FitError(404, 'Товар учебной коллекции не найден');
+    if (forGeneration && !['tops', 'bottoms'].includes(product.category)) {
+        throw new FitError(422, 'IDM-VTON доступен только для верхней одежды и брюк учебной коллекции.');
+    }
     const measurements = body.measurements || {};
     const preference = body.preference === undefined ? 'intended' : body.preference;
     const fit = fitEngine.evaluate(product, measurements, preference);
@@ -22,9 +25,6 @@ function assessRequest(body = {}, { forGeneration = false } = {}) {
     const size = String(body.size || fit.recommendedSize || '');
     const garment = product.sizes.find(row => row.size === size);
     if (!garment) throw new FitError(400, 'Выберите существующий размер изделия');
-    if (forGeneration && product.category !== 'tops') {
-        throw new FitError(422, 'IDM-VTON не поддерживает примерку брюк. Сравнение мерок и схема доступны без генерации.');
-    }
     const comparison = fit.rows.find(row => row.size === size);
     if (forGeneration) {
         const smallerThanBody = comparison.checks.filter(check => check.easeCm < 0);
@@ -40,7 +40,12 @@ function assessRequest(body = {}, { forGeneration = false } = {}) {
         product.garmentDescription,
         `Product "${product.name}", selected demonstration size ${size}.`,
         `Design measurements (fictional educational specifications): ${values}.`,
-        `Garment length ${garment.lengthCm} cm${garment.sleeveCm ? `, sleeve length ${garment.sleeveCm} cm` : ''}.`,
+        product.category === 'bottoms'
+            ? `Selected trousers measurements: waistband ${garment.waistCm} cm, hips ${garment.hipCm} cm, one-thigh circumference ${garment.thighCm} cm, garment inseam ${garment.inseamCm} cm, full outseam from waistband to hem ${garment.lengthCm} cm, visually modelled leg-opening circumference ${garment.legOpeningCm} cm.`
+            : `Garment length ${garment.lengthCm} cm${garment.sleeveCm ? `, sleeve length ${garment.sleeveCm} cm` : ''}.`,
+        product.category === 'bottoms'
+            ? 'Follow the selected garment outseam and inseam; the wearer’s body inseam is not a shortening limit.'
+            : '',
         'Use this as approximate visual fit guidance only; do not change the person’s anatomy.',
         'Preserve the reference garment color, cut, collar, pockets, closures and construction details.'
     ].join(' ');

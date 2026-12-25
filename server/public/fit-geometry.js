@@ -1,10 +1,11 @@
 (function (root, factory) {
     const common = typeof module === 'object' && module.exports;
     const api = factory(common ? require('./arm-geometry') : root.SilverVyArmGeometry,
-        common ? require('./fit-engine') : root.SilverVyFit);
+        common ? require('./fit-engine') : root.SilverVyFit,
+        common ? require('./bottoms-photo-geometry') : root.SilverVyBottomsPhotoGeometry);
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.SilverVyGeometry = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (arms, fit) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (arms, fit, bottoms) {
     'use strict';
     const defaults = {
         crown: { x: .5, y: .04 }, feet: { x: .5, y: .96 }, neck: { x: .5, y: .18 },
@@ -26,7 +27,14 @@
         elbowLeft: 'Локоть слева на фото', elbowRight: 'Локоть справа на фото',
         handTipLeft: 'Конец среднего пальца слева', handTipRight: 'Конец среднего пальца справа'
     };
-    function validate(points, body) {
+    function defaultsForProduct(product) {
+        return product?.category === 'bottoms' ? bottoms.defaults : defaults;
+    }
+    function labelsForProduct(product) {
+        return product?.category === 'bottoms' ? bottoms.labels : labels;
+    }
+    function validate(points, body, category = 'tops') {
+        if (category === 'bottoms') return bottoms.validate(points, body);
         const heightRange = fit.ranges.heightCm;
         if (!Number.isFinite(Number(body?.heightCm)) || Number(body.heightCm) < heightRange[0] || Number(body.heightCm) > heightRange[1]) {
             throw new Error(`Для масштаба фото укажите рост ${heightRange[0]}–${heightRange[1]} см в лаборатории.`);
@@ -73,8 +81,11 @@
         }
     }
     function build({ product, garment, body, points, width, height }) {
-        validate(points, body);
-        if (product.category !== 'tops') throw new Error('Фото-примерка доступна только для верхней одежды.');
+        if (product?.category === 'bottoms') {
+            return bottoms.build({ product, garment, body, points, width, height });
+        }
+        validate(points, body, product?.category);
+        if (product?.category !== 'tops') throw new Error('Фото-примерка доступна только для верхней одежды и брюк.');
         if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 5000)) throw new Error('Неверный размер фото.');
         if (!['chestCm', 'waistCm', 'hipCm'].every(key => Number(body[key]) > 0)) throw new Error('Нужны обхваты груди, талии и бёдер.');
         const p = Object.fromEntries(Object.entries(points).map(([key, point]) => [key, { x: point.x * width, y: point.y * height }]));
@@ -167,5 +178,8 @@
         const paths = geometry.polygons.map(poly => `<polygon points="${poly.map(p=>p.map(n=>n.toFixed(2)).join(',')).join(' ')}"/>`).join('');
         return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${geometry.width} ${geometry.height}" width="${geometry.width}" height="${geometry.height}">${preview ? '' : '<rect width="100%" height="100%" fill="black"/>'}<g fill="${preview ? '#a76f48' : 'white'}" ${preview ? 'fill-opacity=".36" stroke="#71462b" stroke-width="2"' : ''}>${paths}</g></svg>`;
     }
-    return { defaults, labels, validate, build, svg };
+    return {
+        defaults, labels, bottomDefaults: bottoms.defaults, bottomLabels: bottoms.labels,
+        defaultsForProduct, labelsForProduct, bottomPadding: bottoms.bottomPadding, validate, build, svg
+    };
 });

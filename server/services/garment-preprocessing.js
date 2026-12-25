@@ -29,6 +29,16 @@ const profiles = Object.freeze({
         id: 'linen-short-sleeve-reference-v1',
         mode: 'short-top',
         crop: { left: 0, top: 0.18, width: 1, height: 0.64 }
+    },
+    trousers: {
+        id: 'wide-trousers-front-reference-v1',
+        mode: 'bottoms',
+        crop: { left: 0.12, top: 0.12, width: 0.76, height: 0.76 }
+    },
+    'linen-trousers': {
+        id: 'linen-trousers-front-reference-v1',
+        mode: 'bottoms',
+        crop: { left: 0.12, top: 0.12, width: 0.76, height: 0.76 }
     }
 });
 

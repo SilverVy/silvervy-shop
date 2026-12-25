@@ -86,6 +86,39 @@ function buildQwenPrompt({ productName, category, size, recommendedSize, measure
     ].filter(Boolean).join(' ');
 }
 
+function buildBottomsPrompt(assessment, guide) {
+    const { product, garment, size, measurements, fit } = assessment;
+    const comparison = fit.rows.find(row => row.size === size);
+    const ease = comparison.checks.map(check =>
+        `${check.key.replace('Cm', '')} ${check.easeCm >= 0 ? '+' : ''}${Number(check.easeCm.toFixed(1))} cm`
+    ).join(', ');
+    const riseCm = Number((garment.lengthCm - garment.inseamCm).toFixed(1));
+    const openingWidth = Number(guide.hemFrontWidthPx).toFixed(0);
+    const hemBeyondSoleCm = Number(guide.hemBeyondSoleCm.toFixed(1));
+    const body = [
+        measurements.heightCm ? `height ${measurements.heightCm} cm` : null,
+        measurements.waistCm ? `waist ${measurements.waistCm} cm` : null,
+        measurements.hipCm ? `hips ${measurements.hipCm} cm` : null,
+        measurements.thighCm ? `one thigh ${measurements.thighCm} cm` : null
+    ].filter(Boolean).join(', ');
+    const garmentStyle = product.id === 'linen-trousers'
+        ? 'light beige linen, pleated high-waisted wide-leg trousers'
+        : 'brown pleated high-waisted wide-leg trousers';
+    const hemDrape = hemBeyondSoleCm > 0
+        ? `The charted hem extends ${hemBeyondSoleCm} cm below the calibrated bottom of the shoe soles. Keep the complete measured outseam and render folds and fabric pooling in proportion to this exact excess; a longer extension must create visibly more accumulated fabric. Do not cap, shorten or normalize the extension to a fixed break.`
+        : hemBeyondSoleCm < 0
+            ? `The charted hem ends ${Math.abs(hemBeyondSoleCm).toFixed(1)} cm above the calibrated shoe soles. Keep this measured length and do not invent floor pooling.`
+            : 'The charted hem aligns with the calibrated bottom of the shoe soles; do not add unmeasured floor pooling.';
+    return [
+        `Photorealistic virtual try-on of the exact ${garmentStyle} in the garment reference. Image 1 is the person and remains the base; image 2 is the trusted front reference for colour, fabric, waistband, pleats, pockets and construction.`,
+        `Replace only the trousers inside the supplied manual lower-body mask, from the waistband through both hems. Keep the exact selected ${size} design size. Body profile: ${body}. Selected-size circumference ease: ${ease}. Match the charted waist, hip, one-thigh and leg-opening proportions; preserve the wide straight leg from thigh to hem and do not make either leg slim or tapered.`,
+        `Use the charted garment measurements: waistband ${garment.waistCm} cm, hip ${garment.hipCm} cm, one-thigh ${garment.thighCm} cm, full outseam ${garment.lengthCm} cm from waistband to hem, garment inseam ${garment.inseamCm} cm, and rise ${riseCm} cm. The front-view hem width is approximately ${openingWidth} px at the calibrated scale; the leg-opening circumference ${garment.legOpeningCm} cm is a visual design estimate, not a physical sample measurement.`,
+        `The supplied mask and calibrated waistband position follow the selected-size outseam. The wearer's body inseam is not a shortening limit: follow the complete garment length even if it is longer than the person's leg, and never crop the trousers. ${hemDrape} Let the folds, stacking and shoe coverage arise from the measured extension and charted leg width; do not impose a fixed maximum or minimum amount of pooling.`,
+        'Preserve the same person, face, hair, pose, anatomy, upper garment, hands, shoes, floor, background, lighting and framing. Do not recolour or redesign anything outside the mask, and do not invent body changes to simulate fit.',
+        'This is an approximate visual edit, not a centimetre-trained fit simulation; keep the result consistent with the supplied size mask and product reference.'
+    ].join(' ');
+}
+
 function shortSleeveEnd(sleeve) {
     const { shoulder, elbow, cuff } = sleeve;
     const dx = elbow.x - shoulder.x, dy = elbow.y - shoulder.y;
@@ -433,6 +466,10 @@ exports.generate = async (req, res) => {
         const prepared = await prepareSizeInputs(person, garmentBuffer, assessment, req.body.calibration);
         console.info(JSON.stringify({ event: 'tryon_started', requestId, productId: assessment.product.id,
             size: assessment.size, method: prepared.metadata.method, hfTokenConfigured: Boolean(process.env.HF_TOKEN) }));
+        let prompt;
+        if (assessment.product.category === 'bottoms') {
+            prompt = buildBottomsPrompt(assessment, prepared.guide);
+        } else {
         const comparison = assessment.fit.rows.find(row => row.size === assessment.size);
         const fitWords = comparison.checks.some(check => check.easeCm < 0) ? 'tight close-fitting'
             : comparison.checks.some(check => check.status === 'loose') ? 'very loose oversized' : 'relaxed';
@@ -495,7 +532,8 @@ exports.generate = async (req, res) => {
             ).join('; ')
             : `Long-sleeve cuff targets: ${cuffGuidance}. ${sleeveStyle}`;
         const shortPrompt = `${appearance}. ${replacementGuidance} ${shortGarmentStyle} ${garmentMeasurements} ${volumeGuidance} ${sleeveMeasurements} ${shortSleeveGuidance}. ${hemPosition} Match reference fabric color and construction. Same person, face and pose; preserve anatomy.`;
-        const prompt = isOuterwear ? outerwearPrompt : shortPrompt;
+        prompt = isOuterwear ? outerwearPrompt : shortPrompt;
+        }
         const image = await callIdm(prepared.person, prepared.garment, prompt, prepared);
         console.info(JSON.stringify({ event: 'tryon_completed', requestId, elapsedMs: Date.now() - startedAt }));
 
@@ -507,7 +545,9 @@ exports.generate = async (req, res) => {
             requestId,
             sizeConditioning: prepared.metadata.method,
             geometry: prepared.metadata,
-            fitNotice: 'Размер управляет калиброванной маской, масштабом референса и текстом. Область вне маски сохранена из исходного фото. Это экспериментальная иллюстрация: положение манжет, кисти, остатки исходной одежды, цвет и силуэт могут отличаться. Это не физическая симуляция ткани и не гарантия посадки.',
+            fitNotice: assessment.product.category === 'bottoms'
+                ? 'Размер брюк задаёт ручную маску, масштаб референса и подсказки по обхватам, внутреннему шву и полной длине изделия. Длина ноги человека не ограничивает длину брюк; область вне маски сохранена. IDM-VTON не обучена на сантиметровую посадку: проверьте ширину бёдер и штанин, длину низа, обувь и складки вручную.'
+                : 'Размер управляет калиброванной маской, масштабом референса и текстом. Область вне маски сохранена из исходного фото. Это экспериментальная иллюстрация: положение манжет, кисти, остатки исходной одежды, цвет и силуэт могут отличаться. Это не физическая симуляция ткани и не гарантия посадки.',
             fit: assessment.fit
         });
     } catch (error) {

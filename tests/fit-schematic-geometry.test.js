@@ -46,6 +46,8 @@ const body = {
 const figureGeometry = upper.makeGeometry(products[0], products[0].sizes[2]);
 const baselineFigure = upper.bodyPaths(body, 81, figureGeometry, products[0].sizes[2], products[0].sleeveFit);
 assert.equal(baselineFigure.shoulderY, body.heightCm * 0.225);
+assert.equal(baselineFigure.waistY, body.heightCm * 0.405,
+  'upperwear retains its existing figure waist position');
 assert.equal(baselineFigure.headTop, baselineFigure.shoulderY - body.heightCm * 0.15);
 assert.equal(baselineFigure.headBottom, baselineFigure.shoulderY - body.heightCm * 0.025);
 assert.equal(baselineFigure.crotchY, body.heightCm - 81,
@@ -54,6 +56,14 @@ assert.equal(baselineFigure.kneeY, baselineFigure.crotchY + 81 * 0.47);
 assert.equal(baselineFigure.footY, body.heightCm);
 assert.equal(baselineFigure.calfY, baselineFigure.crotchY + 81 * 0.72);
 assert.equal(baselineFigure.ankleY, baselineFigure.crotchY + 81 * 0.94);
+const loweredWaistFigure = upper.bodyPaths(
+  body, 81, figureGeometry, products[0].sizes[2], products[0].sleeveFit, null, { waistLevelRatio: 0.44 }
+);
+assert.equal(loweredWaistFigure.waistY, body.heightCm * 0.44,
+  'the trouser-specific waist can move lower without changing the upperwear default');
+assert.equal(loweredWaistFigure.bodyWidths.waistHalf, baselineFigure.bodyWidths.waistHalf,
+  'moving the waist landmark does not falsify the measured waist circumference');
+assert.equal(loweredWaistFigure.shoulderY, baselineFigure.shoulderY);
 const legPaths = [...baselineFigure.paths.matchAll(
   /class="svs-person-body svs-person-leg" d="([^"]+)"/g
 )].map(([, path]) => path);

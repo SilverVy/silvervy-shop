@@ -76,8 +76,77 @@
         }
     }
 
-    function mapLandmarks(pose, hands = [], mask = null, defaults = {}) {
+    function mapBottomLandmarks(pose, mask, defaults) {
+        if (!Array.isArray(pose) || pose.length < 33) throw new Error('Не удалось распознать человека. Расставьте точки брюк вручную.');
+        const points = structuredClone(defaults || {});
+        const automaticKeys = [];
+        const estimatedKeys = [];
+        const warnings = [];
+        const assign = (key, point, estimated = false) => {
+            if (!point || !points[key]) return;
+            points[key] = clampPoint(point);
+            (estimated ? estimatedKeys : automaticKeys).push(key);
+        };
+        const visible = index => usable(pose[index]);
+        const hips = average([visible(23), visible(24)]);
+        if (!hips) throw new Error('Не удалось уверенно определить линию бёдер. Отметьте точки вручную.');
+        const knees = [visible(25), visible(26)].filter(Boolean).sort((a, b) => a.x - b.x);
+        const ankles = [visible(27), visible(28)].filter(Boolean).sort((a, b) => a.x - b.x);
+        const shoulders = [visible(11), visible(12)].filter(Boolean).sort((a, b) => a.x - b.x);
+        const torsoSpan = shoulders.length === 2 ? shoulders[1].x - shoulders[0].x : Math.abs((visible(24)?.x ?? hips.x) - (visible(23)?.x ?? hips.x));
+        const torsoCenter = shoulders.length === 2 ? average(shoulders).x : hips.x;
+        const waistY = shoulders.length === 2
+            ? shoulders[0].y + (hips.y - shoulders[0].y) * 0.68
+            : hips.y - Math.max(.015, torsoSpan * .18);
+        const detectedWaist = maskSpan(mask, waistY, torsoCenter);
+        const detectedHip = maskSpan(mask, hips.y, hips.x);
+        const pelvisSpan = Math.max(.02, Math.abs((visible(24)?.x ?? hips.x) - (visible(23)?.x ?? hips.x)));
+        assign('waistLeft', {
+            x: detectedWaist?.left ?? torsoCenter - pelvisSpan * .51, y: waistY
+        }, true);
+        assign('waistRight', {
+            x: detectedWaist?.right ?? torsoCenter + pelvisSpan * .51, y: waistY
+        }, true);
+        assign('hipLeft', { x: detectedHip?.left ?? hips.x - pelvisSpan * .56, y: hips.y }, true);
+        assign('hipRight', { x: detectedHip?.right ?? hips.x + pelvisSpan * .56, y: hips.y }, true);
+
+        const nose = visible(0);
+        const ears = [visible(7), visible(8)].filter(Boolean);
+        const headWidth = ears.length === 2 ? Math.abs(ears[1].x - ears[0].x) : Math.max(.025, torsoSpan * .32);
+        const crownY = Math.max(.005, Math.min(...ears.map(point => point.y), nose?.y ?? hips.y) - headWidth * .34);
+        assign('crown', { x: torsoCenter, y: crownY }, true);
+        const feet = [27, 28, 29, 30, 31, 32].map(visible).filter(Boolean);
+        if (feet.length) assign('feet', { x: average(feet).x, y: Math.max(...feet.map(point => point.y)) }, true);
+        else warnings.push('Не удалось найти подошвы; отметьте нижнюю точку обуви вручную.');
+
+        if (knees.length === 2) {
+            assign('kneeLeft', knees[0]);
+            assign('kneeRight', knees[1]);
+        } else {
+            warnings.push('Колени не распознаны уверенно; проверьте и расставьте их вручную.');
+        }
+        if (ankles.length === 2) {
+            assign('ankleLeft', ankles[0]);
+            assign('ankleRight', ankles[1]);
+        } else {
+            warnings.push('Щиколотки не распознаны уверенно; проверьте и расставьте их вручную.');
+        }
+        if (knees.length === 2) {
+            const kneeCenter = average(knees);
+            assign('crotch', {
+                x: hips.x,
+                y: hips.y + (kneeCenter.y - hips.y) * .24
+            }, true);
+        } else {
+            warnings.push('Промежность оценена по стартовой точке; обязательно проверьте её вручную.');
+        }
+        if (!detectedWaist || !detectedHip) warnings.push('Контуры пояса или бёдер оценены по позе; проверьте их вручную.');
+        return { points, automaticKeys, estimatedKeys, warnings };
+    }
+
+    function mapLandmarks(pose, hands = [], mask = null, defaults = {}, category = 'tops') {
         if (!Array.isArray(pose) || pose.length < 33) throw new Error('Не удалось распознать человека. Расставьте точки вручную.');
+        if (category === 'bottoms') return mapBottomLandmarks(pose, mask, defaults);
         const points = structuredClone(defaults || {});
         const automaticKeys = [];
         const estimatedKeys = [];
@@ -193,20 +262,22 @@
         })();
         return handPromise;
     }
-    async function estimate(image, defaults) {
+    async function estimate(image, defaults, category = 'tops') {
         const poseTask = await getPoseLandmarker();
         const result = poseTask.detect(image);
         const pose = result.landmarks?.[0];
         if (!pose) throw new Error('Человек не найден. Проверьте, что фото показывает человека целиком анфас.');
         let hands = [];
         const warnings = [];
-        try {
-            const handTask = await getHandLandmarker();
-            hands = handTask.detect(image).landmarks || [];
-        } catch {
-            warnings.push('Модель кистей не загрузилась; точки конца кисти оценены по направлению предплечья.');
+        if (category !== 'bottoms') {
+            try {
+                const handTask = await getHandLandmarker();
+                hands = handTask.detect(image).landmarks || [];
+            } catch {
+                warnings.push('Модель кистей не загрузилась; точки конца кисти оценены по направлению предплечья.');
+            }
         }
-        const mapped = mapLandmarks(pose, hands, result.segmentationMasks?.[0] || null, defaults);
+        const mapped = mapLandmarks(pose, hands, result.segmentationMasks?.[0] || null, defaults, category);
         if (result.segmentationMasks?.[0]?.close) result.segmentationMasks[0].close();
         return { ...mapped, warnings: [...warnings, ...mapped.warnings] };
     }

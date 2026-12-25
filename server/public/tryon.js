@@ -3,6 +3,7 @@
   const catalog = window.SilverVyCatalog;
   const fit = window.SilverVyFit;
   const upperSchematic = window.SilverVyUpperSchematic;
+  const bottomsSchematic = window.SilverVyBottomsSchematic;
   const byId = id => document.getElementById(id);
   if (!catalog || !fit || !byId('bodyForm')) return;
   const apiReady = window.SilverVyApiReady ||= import('./api-client.js').then(() => window.SilverVyApi);
@@ -35,8 +36,8 @@
     const input = form.elements.namedItem(key);
     if (input) { input.min = String(range[0]); input.max = String(range[1]); }
   }
-  const labels = { chestCm: 'Обхват груди', waistCm: 'Обхват талии', hipCm: 'Обхват бёдер', shoulderCm: 'Ширина плеч', lengthCm: 'Длина изделия', sleeveCm: 'Длина рукава', sleeveUpperCm: 'Обхват рукава сверху', cuffCm: 'Обхват у манжеты', upperArmCm: 'Обхват верхней части руки', thighCm: 'Обхват бедра', inseamCm: 'Длина ноги по внутреннему шву' };
-  const dimensionKeys = ['chestCm', 'waistCm', 'hipCm', 'shoulderCm', 'lengthCm', 'sleeveCm', 'sleeveUpperCm', 'cuffCm', 'thighCm', 'inseamCm'];
+  const labels = { chestCm: 'Обхват груди', waistCm: 'Обхват талии', hipCm: 'Обхват бёдер', shoulderCm: 'Ширина плеч', lengthCm: 'Длина изделия', sleeveCm: 'Длина рукава', sleeveUpperCm: 'Обхват рукава сверху', cuffCm: 'Обхват у манжеты', upperArmCm: 'Обхват верхней части руки', thighCm: 'Обхват бедра', legOpeningCm: 'Расчётный обхват низа штанины', inseamCm: 'Внутренний шов изделия' };
+  const dimensionKeys = ['chestCm', 'waistCm', 'hipCm', 'shoulderCm', 'lengthCm', 'sleeveCm', 'sleeveUpperCm', 'cuffCm', 'thighCm', 'legOpeningCm', 'inseamCm'];
   const figureRequiredKeys = new Set(upperSchematic?.REQUIRED || []);
   const statusText = { tight: 'Меньше мерки', close: 'Плотнее желаемого', intended: 'Подходит', loose: 'Свободнее желаемого', unknown: 'Нет данных' };
   const calibration = window.SilverVyPhotoCalibration(byId('photoCalibration'), {
@@ -117,6 +118,10 @@
     if (chestLabel) chestLabel.innerHTML = product.category === 'tops'
       ? 'Обхват груди, см <b>*</b>'
       : 'Обхват груди, см <em>необязательно для низа</em>';
+    const thighLabel = form.querySelector('[data-field="thighCm"] span');
+    if (thighLabel) thighLabel.innerHTML = product.category === 'bottoms'
+      ? 'Обхват бедра одной ноги, см <b>*</b>'
+      : 'Обхват бедра одной ноги, см <em>необязательно для верха</em>';
     renderPhotoAvailability();
   }
   function sizeBlockMessage(row) {
@@ -137,8 +142,8 @@
     if (!product.sizes.some(row => row.size === selectedSize)) selectedSize = 'M';
     sizePicker.innerHTML = product.sizes.map(row => {
       const fitRow = latestFit?.rows?.find(item => item.size === row.size);
-      const undersized = Boolean(sizeBlockMessage(fitRow));
-      return `<button type="button" data-size="${row.size}" class="${undersized ? 'is-too-small' : ''}" aria-pressed="${row.size === selectedSize}"${undersized ? ' title="Этот размер мал по вашим меркам"' : ''}>${row.size}</button>`;
+      const incompatible = latestFit?.status === 'ready' && fitRow?.tooSmall === true;
+      return `<button type="button" data-size="${row.size}" class="${incompatible ? 'is-incompatible' : ''}" aria-pressed="${row.size === selectedSize}"${incompatible ? ' title="Этот размер не подходит по вашим меркам"' : ''}>${row.size}</button>`;
     }).join('');
   }
   function renderErrors(errors = {}) {
@@ -151,14 +156,19 @@
     });
   }
   function syncFigureRequirements() {
-    for (const key of figureRequiredKeys) {
+    for (const key of new Set([...figureRequiredKeys, 'thighCm'])) {
       const input = form.elements.namedItem(key);
       if (!input) continue;
-      const required = showPersonModel;
+      const requiredForFigure = showPersonModel && ['tops', 'bottoms'].includes(product.category) &&
+        (figureRequiredKeys.has(key) || product.category === 'bottoms' && key === 'thighCm');
+      const requiredForBottoms = product.category === 'bottoms' && key === 'thighCm';
+      const required = requiredForFigure || requiredForBottoms;
       input.required = required;
       input.setAttribute('aria-required', required ? 'true' : 'false');
       const optionalLabel = input.closest('label')?.querySelector('span em');
-      if (optionalLabel) optionalLabel.textContent = required ? 'обязательно для фигуры' : 'необязательно';
+      if (optionalLabel) optionalLabel.textContent = key === 'thighCm'
+        ? (requiredForBottoms ? 'обязательно для брюк' : 'необязательно для верха')
+        : required ? 'обязательно для фигуры' : 'необязательно';
     }
   }
   function evaluateNow() {
@@ -167,7 +177,7 @@
     latestFit = fit.evaluate(product, bodyValues(), preference);
     renderSizePicker();
     updateGenerationGuard();
-    const figureErrors = showPersonModel && product.category === 'tops' && upperSchematic
+    const figureErrors = showPersonModel && ['tops', 'bottoms'].includes(product.category) && upperSchematic
       ? upperSchematic.validateFigure(bodyValues()).errors : {};
     renderErrors({ ...latestFit.errors, ...figureErrors });
     renderRecommendation(latestFit);
@@ -185,11 +195,11 @@
     } else if (result.status === 'unavailable') {
       recommendation.innerHTML = '<strong>Размеры пока недоступны</strong><p>Для этой вещи ещё нет размерной сетки.</p>';
     } else if (!result.recommendedSize) {
-      recommendation.innerHTML = '<strong>Подходящий размер не найден</strong><p>Кажется, эта вещь будет мала или слишком свободна. Сравните мерки по зонам.</p>';
+      recommendation.innerHTML = '<strong>Подходящий размер не найден</strong><p>В текущей сетке нет размера, который не меньше всех указанных мерок. Сравните зоны в таблице.</p>';
     } else {
       const row = result.rows.find(item => item.size === result.recommendedSize);
       const notAllTarget = row?.checks.some(check => check.status !== 'intended');
-      recommendation.innerHTML = `<strong>Подходящий размер: ${result.recommendedSize}</strong><p>${notAllTarget ? 'Проверьте сравнение по отдельным меркам.' : 'Сравните посадку с вашими предпочтениями.'}</p>`;
+      recommendation.innerHTML = `<strong>Подходящий размер: ${result.recommendedSize}</strong><p>${notAllTarget ? 'Размер не меньше ваших мерок, но прибавка в некоторых зонах отличается от выбранной посадки.' : 'Сравните посадку с вашими предпочтениями.'}</p>`;
     }
   }
   function renderWarnings(items) {
@@ -220,9 +230,6 @@
         }).join('')}</tr>`);
       }
     });
-    if (product.category === 'bottoms') {
-      dataRows.push(`<tr><th>Разница внутреннего шва, см</th>${result.rows.map(row => `<td>${row.inseamDifferenceCm === null ? 'не оценивается' : `${row.inseamDifferenceCm > 0 ? '+' : ''}${row.inseamDifferenceCm.toFixed(1)}`}</td>`).join('')}</tr>`);
-    }
     if (product.category === 'tops') {
       const number = value => value == null ? 'не оценивается' : value.toFixed(1);
       if (product.sleeveFit?.lengthMode === 'short') {
@@ -234,13 +241,10 @@
       dataRows.push(`<tr><th>Посадка рукава</th>${result.rows.map(row => `<td>${row.sleeve.label}</td>`).join('')}</tr>`);
     }
     const sizes = result.rows.map(row => `<th>${row.size}${row.size === result.recommendedSize ? '<br><small>ближайший*</small>' : ''}</th>`).join('');
-    const fitRows = result.rows.map(row => {
-      const tooSmall = row.checks.filter(check => Number.isFinite(check.easeCm) && check.easeCm < 0);
-      const label = tooSmall.length ? 'Мал' : row.compatible ? 'Подходит' : 'Не подходит';
-      const detail = tooSmall.length ? `<br><small>${tooSmall.map(check => check.label.toLowerCase()).join(', ')}</small>` : '';
-      return `<td>${label}${detail}</td>`;
-    }).join('');
-    compare.innerHTML = `<table><thead><tr><th>Параметр</th>${sizes}</tr></thead><tbody>${dataRows.join('')}<tr class="selected"><th>Итог</th>${fitRows}</tr></tbody></table><p class="sv-note">Прибавка показывает разницу между вещью и вашими мерками. Отрицательное значение означает, что изделие уже.</p>`;
+    const fitRows = result.rows.map(row =>
+      `<td class="${row.tooSmall ? 'fit-no' : 'fit-yes'}">${row.tooSmall ? 'Не подходит' : 'Подходит'}</td>`
+    ).join('');
+    compare.innerHTML = `<table><thead><tr><th>Параметр</th>${sizes}</tr></thead><tbody>${dataRows.join('')}<tr class="selected"><th>Итог</th>${fitRows}</tr></tbody></table><p class="sv-note">Прибавка показывает разницу между вещью и вашими мерками. Отрицательное значение окружности означает, что изделие уже.${product.category === 'bottoms' ? ' Длина ноги влияет только на фигуру; длина и внутренний шов самих брюк указаны в таблице изделия.' : ''}</p>`;
   }
   function renderSchematic(result) {
     const rendered = window.SilverVySchematic.render({ product, size: selectedSize, result, body: bodyValues(), showPersonModel });
@@ -283,7 +287,7 @@
   });
   productSelect.addEventListener('change', () => {
     product = catalog.getProduct(productSelect.value) || products[0];
-    if (product.category !== 'tops') showPersonModel = false;
+    if (!['tops', 'bottoms'].includes(product.category)) showPersonModel = false;
     renderProductOptions();
     renderSizePicker();
     evaluateNow();
@@ -319,12 +323,12 @@
   function renderPhotoAvailability() {
     const panel = byId('photoAvailability');
     if (!panel) return;
-    if (product.category === 'bottoms') {
-      panel.textContent = 'Фото-примерка доступна для верхней одежды. Для брюк можно сравнить мерки и длину.';
-    } else if (!serviceStatus) {
+    if (!serviceStatus) {
       panel.textContent = 'Проверяем доступность фото-примерки…';
     } else if (serviceStatus.mode === 'catalog-only' || !serviceStatus.tryOnAvailable) {
       panel.textContent = 'Фото-примерка сейчас недоступна. Подбор размера работает.';
+    } else if (product.category === 'bottoms') {
+      panel.textContent = 'Экспериментальная фото-примерка брюк через IDM-VTON: используется ручная маска нижней части тела. Проверьте результат по схеме и меркам; точная посадка не гарантируется.';
     } else {
       panel.textContent = 'Фото-примерка доступна для верхней одежды.';
     }
@@ -427,8 +431,8 @@
     const versionAtStart = requestVersion;
     const token = localStorage.getItem('token');
     const file = photoInput.files?.[0];
-    if (product.category !== 'tops') {
-      status.textContent = 'Фото-примерка доступна для верхней одежды. Для брюк можно сравнить мерки и длину.';
+    if (!['tops', 'bottoms'].includes(product.category)) {
+      status.textContent = 'Фото-примерка доступна для верхней одежды и брюк.';
       return;
     }
     if (!serviceStatus || !serviceStatus.tryOnAvailable || serviceStatus.mode !== 'full') {
@@ -499,7 +503,9 @@
       image.alt = `Примерка: ${product.name}, размер ${selectedSize}`;
       const notice = document.createElement('p');
       notice.className = 'sv-note';
-      notice.textContent = 'Сравните длину рукавов и общий объём. Фото помогает представить образ, но фактическая посадка может отличаться.';
+      notice.textContent = product.category === 'bottoms'
+        ? 'Экспериментальная визуализация: сверьте ширину бёдер и штанин, а также длину низа с таблицей и схемой. Длина ноги человека не ограничивает длину брюк; генерация может изменить посадку и складки.'
+        : 'Сравните длину рукавов и общий объём. Фото помогает представить образ, но фактическая посадка может отличаться.';
       await image.decode().catch(() => {});
       if (versionAtStart !== requestVersion) {
         status.textContent = 'Выбор изменился во время обработки. Повторите примерку.';
@@ -525,7 +531,9 @@
       }
       stage.className = 'tryon-stage is-result-ready';
       stage.replaceChildren(image, notice);
-      status.textContent = 'Готово. Сравните рукава и общий силуэт выбранного размера.';
+      status.textContent = product.category === 'bottoms'
+        ? 'Готово. Сверьте ширину и длину брюк со схемой; проверьте складки и обувь вручную.'
+        : 'Готово. Сравните рукава и общий силуэт выбранного размера.';
     } catch (error) {
       if (stage) {
         stage.classList.remove('is-generating', 'is-revealing');

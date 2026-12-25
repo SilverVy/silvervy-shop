@@ -20,6 +20,7 @@
     chestCm: 'Обхват груди',
     waistCm: 'Обхват талии',
     hipCm: 'Обхват бёдер',
+    thighCm: 'Обхват бедра',
     shoulderCm: 'Ширина плеч',
     armLengthCm: 'Длина руки',
     sleeveCm: 'Длина рукава',
@@ -278,18 +279,21 @@
     };
   }
 
-  function validateFigure(body = {}) {
-    // A body silhouette is independent from the product size chart. Keep
-    // fit-engine range errors available for a separate notice, but do not hide
-    // a valid measured figure just because no catalog size can be recommended.
-    const fitErrors = fit.validate(body, 'tops');
-    const errors = {};
+  function validateFigure(body = {}, category = 'tops') {
+    // The model must not draw outside the same supported ranges shown on the
+    // measurement fields. Keep those range errors visible alongside geometry
+    // checks so the UI can explain why the person silhouette is hidden.
+    const fitErrors = fit.validate(body, category);
+    const errors = { ...fitErrors };
     for (const key of REQUIRED) {
       if (!finite(body[key])) errors[key] = 'Нужно для фигуры по меркам';
       else if (Number(body[key]) <= 0) errors[key] = 'Мерка должна быть больше нуля.';
     }
     if (finite(body.inseamCm) && Number(body.inseamCm) <= 0) {
       errors.inseamCm = 'Длина ноги должна быть больше нуля.';
+    } else if (finite(body.inseamCm) &&
+      (Number(body.inseamCm) < fit.ranges.inseamCm[0] || Number(body.inseamCm) > fit.ranges.inseamCm[1])) {
+      errors.inseamCm = `Допустимо ${fit.ranges.inseamCm[0]}–${fit.ranges.inseamCm[1]} см`;
     }
     const has = key => finite(body[key]) && !errors[key];
     if (has('heightCm') && has('armLengthCm')) {
@@ -323,12 +327,22 @@
     };
   }
 
-  function bodyPaths(body, legLengthCm, geometry, garment, sleeveProfile, bodyClipId = null) {
+  function bodyPaths(body, legLengthCm, geometry, garment, sleeveProfile, bodyClipId = null, options = {}) {
     const height = Number(body.heightCm);
     const shoulderY = height * 0.225;
     const chestY = height * 0.30;
-    const waistY = height * 0.405;
     const hipY = height * 0.49;
+    const requestedWaistLevel = Number(options?.waistLevelRatio);
+    const waistLevelRatio = Number.isFinite(requestedWaistLevel)
+      ? Math.max(0.35, Math.min(0.47, requestedWaistLevel))
+      : 0.405;
+    const waistY = height * waistLevelRatio;
+    const waistHipSpan = hipY - waistY;
+    const waistHipControl = Number.isFinite(requestedWaistLevel)
+      ? Math.min(8, Math.max(2, waistHipSpan * 0.35))
+      : null;
+    const waistToHipControl = waistHipControl ?? 8;
+    const hipToWaistControl = waistHipControl ?? 6;
     const crotchY = height - legLengthCm;
     // A circumference is not a front-view width. Use a conservative 1/5
     // projection for the illustrative body contour; garment geometry remains
@@ -338,12 +352,25 @@
     const hipHalf = Number(body.hipCm) / 5;
     const shoulderHalf = Number(body.shoulderCm) / 2;
     const neckHalf = Math.max(4.6, Math.min(6.4, shoulderHalf * 0.24));
-    // Leg girths are not collected. These illustrative widths use hip girth
-    // and height only; they are not anatomical measurements or fit inputs.
-    const thighHalf = Math.max(10, Math.min(26, hipHalf * 0.82 * height / 178));
-    const kneeHalf = thighHalf * 0.8;
-    const calfHalf = thighHalf * 0.78;
-    const ankleHalf = thighHalf * 0.58;
+    // When supplied, one-leg circumference is projected to a circular
+    // front-view width. Upperwear can still use the legacy illustrative
+    // estimate; trouser figures require this body measurement.
+    const hasThigh = finite(body.thighCm) &&
+      Number(body.thighCm) >= fit.ranges.thighCm[0] &&
+      Number(body.thighCm) <= fit.ranges.thighCm[1];
+    const estimatedThighHalf = Math.max(10, Math.min(26, hipHalf * 0.82 * height / 178));
+    const thighHalf = hasThigh
+      ? Number(body.thighCm) / Math.PI
+      : estimatedThighHalf;
+    // The measured upper thigh may modestly shape the rest of the trouser
+    // figure, but it cannot determine calf anatomy. Keep the effect damped and
+    // local to the bottoms schematic; upperwear keeps its existing estimates.
+    const thighRatio = options?.thighAffectsLowerLeg && hasThigh
+      ? Math.max(0.8, Math.min(1.25, thighHalf / estimatedThighHalf))
+      : 1;
+    const kneeHalf = estimatedThighHalf * 0.8 * (1 + 0.35 * (thighRatio - 1));
+    const calfHalf = estimatedThighHalf * 0.78 * (1 + 0.25 * (thighRatio - 1));
+    const ankleHalf = estimatedThighHalf * 0.58 * (1 + 0.1 * (thighRatio - 1));
     const innerRootHalf = Math.max(1.2, thighHalf * 0.06);
     const innerThighHalf = Math.max(1.6, thighHalf * 0.12);
     const innerKneeHalf = Math.max(1.6, kneeHalf * 0.14);
@@ -363,6 +390,10 @@
     const handHalf = Math.max(2.6, handLength * 0.17);
 
     const torsoShoulderHalf = shoulderHalf;
+    // A waist measurement should shape the abdomen near the waist datum, not
+    // pull the chest or hip control points outward with it.
+    const waistToChestHalf = chestHalf + (waistHalf - chestHalf) * 0.08;
+    const waistToHipHalf = hipHalf + (waistHalf - hipHalf) * 0.08;
     const shoulderDepthCm = bodyShoulderDepth(body.shoulderCm);
     const shoulderEdgeY = shoulderY + shoulderDepthCm;
     const neck = `M${-neckHalf * .66} ${shoulderY - 9} Q0 ${shoulderY - 5} ${neckHalf * .66} ${shoulderY - 9} L${neckHalf * .68} ${shoulderY - 1} Q0 ${shoulderY + 3} ${-neckHalf * .68} ${shoulderY - 1} Z`;
@@ -531,8 +562,8 @@
     };
     const torsoSide = side => [
       armpitCurve(side),
-      `C${side * chestHalf * 1.02} ${chestY + 8} ${side * waistHalf * 1.02} ${waistY - 6} ${side * waistHalf} ${waistY}`,
-      `C${side * waistHalf * 1.02} ${waistY + 8} ${side * hipHalf * 1.03} ${hipY - 6} ${side * hipHalf} ${hipY}`,
+      `C${side * chestHalf * 1.02} ${chestY + 8} ${side * waistToChestHalf * 1.02} ${waistY - 6} ${side * waistHalf} ${waistY}`,
+      `C${side * waistToHipHalf * 1.02} ${waistY + waistToHipControl} ${side * hipHalf * 1.03} ${hipY - hipToWaistControl} ${side * hipHalf} ${hipY}`,
       `C${side * hipHalf * .92} ${hipY + 12} ${side * thighHalf * 1.2} ${crotchY - 7} ${side * thighHalf} ${crotchY}`
     ].join(' ');
     const torso = [
@@ -542,8 +573,8 @@
       torsoSide(-1),
       `Q0 ${crotchY + 4} ${thighHalf} ${crotchY}`,
       `C${thighHalf * 1.2} ${crotchY - 7} ${hipHalf * .92} ${hipY + 12} ${hipHalf} ${hipY}`,
-      `C${hipHalf * 1.03} ${hipY - 6} ${waistHalf * 1.02} ${waistY + 8} ${waistHalf} ${waistY}`,
-      `C${waistHalf * 1.02} ${waistY - 6} ${chestHalf * 1.02} ${chestY + 8} ${chestHalf} ${chestY}`,
+       `C${hipHalf * 1.03} ${hipY - hipToWaistControl} ${waistToHipHalf * 1.02} ${waistY + waistToHipControl} ${waistHalf} ${waistY}`,
+       `C${waistToChestHalf * 1.02} ${waistY - 6} ${chestHalf * 1.02} ${chestY + 8} ${chestHalf} ${chestY}`,
       armpitCurve(1, true),
       rightArm.reverseSegments,
       `C${torsoShoulderHalf * .76} ${shoulderY + shoulderDepthCm * .62} ${neckHalf + 1} ${shoulderY + 1} ${neckHalf} ${shoulderY - 3} Z`
@@ -555,13 +586,14 @@
       shoulderDepthCm,
       headTop,
       headBottom,
+      waistY,
       crotchY,
       kneeY,
       calfY,
       ankleY,
       footY,
       neckBottomY: shoulderY + 3,
-      width: Math.max(shoulderHalf, hipHalf, geometry.maxX) * 2 + 8,
+      width: Math.max(shoulderHalf, chestHalf, waistHalf, hipHalf, geometry.maxX) * 2 + 8,
       bodyWidths: { chestHalf, waistHalf, hipHalf },
       legMetrics: {
         thighHalf, kneeHalf, calfHalf, ankleHalf,
@@ -656,9 +688,8 @@
         ? `, фигура по меркам; длина ноги ${fmt(validation.legLengthCm)} см${validation.legLengthEstimated ? ', оценка по росту' : ''}`
         : `; фигура не построена: ${figureIssues || 'проверьте введённые мерки'}`}.`
       : `Плавный контур ${product.name}, размер ${size}; номера показывают мерки изделия.`;
-    const outsideFitRange = Object.keys(validation?.fitErrors || {}).length > 0;
     const foot = showPersonModel && validation?.valid
-      ? `Условная 2D-схема · ширина корпуса ≈ обхват / 5; ширина ног — оценка по росту и бёдрам, не скан тела${outsideFitRange ? ' · часть мерок вне диапазона подбора размера' : ''}`
+      ? 'Условная 2D-схема · ширина корпуса ≈ обхват / 5; ширина ног — оценка по росту и бёдрам, не скан тела'
       : showPersonModel ? `Не удалось построить фигуру: ${figureIssues || 'проверьте введённые мерки'}.`
         : 'Контур учитывает крой, ширину рукава и форму манжеты.';
     const kicker = showPersonModel ? 'СРАВНЕНИЕ ПО МЕРКАМ · ВЕРХ' : 'КОНТУР ИЗДЕЛИЯ · ВЕРХ';
@@ -672,7 +703,7 @@
     </svg>`;
   }
 
-  function control(body, enabled) {
+  function control(body, enabled, category = 'tops') {
     const estimate = finite(body?.heightCm) && !finite(body?.inseamCm)
       ? `Длину ноги оценим по росту: ${fmt(Number(body.heightCm) * 0.455)} см.`
       : 'Если длину ноги не укажете, оценим её по росту.';
@@ -683,7 +714,7 @@
         <span class="svs-toggle-mark" aria-hidden="true"></span>
         <span class="svs-toggle-copy"><strong>Показать фигуру по меркам</strong><small>Одежда будет наложена поверх силуэта человека.</small></span>
       </label>
-      ${enabled ? `<p class="svs-leg-estimate">${esc(estimate)} Ширина корпуса спереди условно оценивается как обхват / 5; ширина ног — иллюстративно по росту и обхвату бёдер. Обхваты бедра и икры не собираются. Это 2D-схема, не скан тела и не 3D-примерка.</p>` : ''}
+      ${enabled ? `<p class="svs-leg-estimate">${esc(estimate)} ${category === 'bottoms' ? 'Ширина бедра фигуры строится по обхвату одной ноги; остальные ширины ног остаются иллюстративными.' : 'Ширина корпуса спереди условно оценивается как обхват / 5; ширина ног — иллюстративно по росту и обхвату бёдер.'} Это 2D-схема, не скан тела и не 3D-примерка.</p>` : ''}
     </fieldset>`;
   }
 

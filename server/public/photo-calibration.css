@@ -19,7 +19,8 @@
 .calibration-review-status { font-size: .85rem; line-height: 1.5; }
 .profile-source { margin: 12px 0; font-size: .8rem; line-height: 1.5; color: var(--sv-muted); }
 .photo-request-meta { padding: 15px; border-left: 3px solid var(--sv-olive); font-size: .8rem; line-height: 1.6; }
-.lab-size-row button.is-too-small { border-color: #963d2e; color: #963d2e; }
+.lab-size-row button.is-incompatible { border-color: #963d2e; color: #963d2e; }
+.lab-size-row button.is-incompatible[aria-pressed="true"] { border-color: #963d2e; color: #fff; background: #963d2e; }
 .photo-fit-block { margin: 10px 0; color: #963d2e; font-size: .85rem; line-height: 1.5; }
 .photo-fit-block:empty { display: none; }
 @media (max-width: 560px) {

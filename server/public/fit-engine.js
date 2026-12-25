@@ -28,13 +28,19 @@
             Math.round(Math.max(...candidates.map(item => item.maximumBody)) * 10) / 10
         ];
     }
+    const thighRange = chartRange('thighCm', 20);
+    const maximumChartedThigh = Math.max(...(catalog?.products || [])
+        .filter(product => product.category === 'bottoms')
+        .flatMap(product => (product.sizes || []).map(garment => garment.thighCm))
+        .filter(Number.isFinite));
     // Circumference maxima follow the size chart; lower bounds keep inputs
     // within a broad, plausible adult menswear range for the supported heights.
     const ranges = {
-        heightCm: [165, 190],
+        heightCm: [165, 185],
         chestCm: chartRange('chestCm', 80),
         waistCm: chartRange('waistCm', 60),
         hipCm: chartRange('hipCm', 80),
+        thighCm: [thighRange[0], Math.max(thighRange[1], maximumChartedThigh)],
         upperArmCm: chartRange('upperArmCm', 22),
         shoulderCm: [36, 58],
         armLengthCm: [54, 72],
@@ -42,7 +48,7 @@
         inseamCm: [70, 91],
         weightKg: [50, 160]
     };
-    const labels = { chestCm: 'Грудь', waistCm: 'Талия', hipCm: 'Бёдра', upperArmCm: 'Верхняя часть руки' };
+    const labels = { chestCm: 'Грудь', waistCm: 'Талия', hipCm: 'Бёдра', thighCm: 'Обхват бедра штанины', upperArmCm: 'Верхняя часть руки' };
     function evaluateSleeve(garment, body, profile = {}) {
         const shoulderDropCm = Number(profile.shoulderDropCm) || 0;
         const bodyArmAngle = Math.min(0.8, Math.max(-0.8, Number(profile.bodyArmAngle) || 0.2));
@@ -91,8 +97,10 @@
     }
     function validate(body, category) {
         const errors = {};
-        const required = category === 'bottoms' ? ['waistCm', 'hipCm'] : ['chestCm', 'waistCm', 'hipCm'];
+        const required = category === 'bottoms' ? ['waistCm', 'hipCm', 'thighCm'] : ['chestCm', 'waistCm', 'hipCm'];
         for (const key of Object.keys(ranges)) {
+            if (key === 'thighCm' && category !== 'bottoms') continue;
+            if (key === 'inseamCm') continue;
             const value = body && body[key];
             if (value === '' || value === undefined || value === null) {
                 if (required.includes(key)) errors[key] = 'Укажите мерку в сантиметрах';
@@ -139,13 +147,13 @@
             });
             const compatibilityChecks = checks.filter(check =>
                 !(OPTIONAL_EASE_KEYS.has(check.key) && check.status === 'unknown'));
+            // Body inseam shapes only the person diagram. Garment inseam and
+            // total length describe different garment landmarks, so do not
+            // compare them or let body inseam influence the size recommendation.
+            const tooSmall = checks.some(check => Number.isFinite(check.easeCm) && check.easeCm < 0);
             const compatible = compatibilityChecks.length > 0 && compatibilityChecks.every(check =>
-                check.status !== 'unknown' && check.easeCm >= 0 &&
-                check.easeCm <= check.target[1] + (product.category === 'bottoms' && check.key === 'waistCm' ? 4 : 12));
-            const inseamDifferenceCm = product.category === 'bottoms' && Number(body.inseamCm)
-                ? Math.round((garment.inseamCm - Number(body.inseamCm)) * 10) / 10 : null;
-            if (inseamDifferenceCm !== null) score += Math.max(0, Math.abs(inseamDifferenceCm) - 3) * 0.5;
-            return { size: garment.size, garment, checks, score: Math.round(score * 100) / 100, compatible, inseamDifferenceCm,
+                check.status !== 'unknown' && check.easeCm >= 0);
+            return { size: garment.size, garment, checks, score: Math.round(score * 100) / 100, compatible, tooSmall,
                 sleeve: product.category === 'tops' ? evaluateSleeve(garment, body, product.sleeveFit) : null };
         });
         const best = rows.filter(row => row.compatible).sort((a, b) => a.score - b.score)[0];
@@ -156,9 +164,9 @@
             status: 'ready', errors: {}, recommendedSize: best ? best.size : null, recommendationKind, rows,
             warnings: [
                 'На посадку влияют ткань, одежда под низом и ваши предпочтения.',
-                ...(recommendationKind === 'closest' ? ['Ближайший размер подходит не по всем меркам — проверьте сравнение по зонам.'] : []),
+                ...(recommendationKind === 'closest' ? ['Размер не меньше ваших мерок, но прибавка отличается от целевой в некоторых зонах.'] : []),
                 ...(!Number(body.upperArmCm) && product.category === 'tops' ? ['Без обхвата верхней части руки не оценивается ширина рукава.'] : []),
-                ...(product.category === 'bottoms' && !Number(body.inseamCm) ? ['Без длины внутреннего шва нельзя оценить длину брюк.'] : [])
+                ...(product.category === 'bottoms' && !Number(body.thighCm) ? ['Без обхвата бедра нельзя проверить, не будут ли брюки узкими в верхней части ноги.'] : [])
             ]
         };
     }

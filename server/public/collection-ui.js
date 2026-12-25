@@ -33,7 +33,7 @@
     const gallery = detailRoot.querySelector('.product-gallery');
     const selectedFromUrl = new URLSearchParams(location.search).get('size');
     const initialSize = product.sizes.some(row => row.size === selectedFromUrl) ? selectedFromUrl : 'M';
-    const labelMap = { chestCm: 'Грудь', waistCm: 'Талия', hipCm: 'Бёдра', shoulderCm: 'Плечи', lengthCm: 'Длина', sleeveCm: 'Рукав', thighCm: 'Бедро', inseamCm: 'Внутренний шов' };
+    const labelMap = { chestCm: 'Грудь', waistCm: 'Талия', hipCm: 'Бёдра', shoulderCm: 'Плечи', lengthCm: 'Длина', sleeveCm: 'Рукав', thighCm: 'Обхват бедра штанины', inseamCm: 'Внутренний шов' };
     const measures = Object.keys(product.sizes[0]).filter(key => key !== 'size');
     const displayImage = product.images.display || product.images.front;
     gallery.innerHTML = `<div class="main-image"><img src="${displayImage}" alt="${product.name}" id="mainImg"></div>

@@ -13,13 +13,24 @@ function build(size, measurements = body, points = geometry.defaults) {
     return geometry.build({ product, garment: product.sizes.find(row => row.size === size),
         body: measurements, points, width: 768, height: 1024 });
 }
+function polygonSections(polygon) {
+    const count = polygon.length / 2;
+    return polygon.slice(0, count).map(([outerX, y], index) => {
+        const [innerX, innerY] = polygon[2 * count - 1 - index];
+        assert.equal(innerY, y, 'paired outline edges must share a cross-section');
+        return { y, centerX: (outerX + innerX) / 2, width: Math.abs(outerX - innerX) };
+    });
+}
+function sectionAt(sections, y) {
+    return sections.find(section => Math.abs(section.y - y) < 1e-6);
+}
 test('size AND laboratory circumference and height change the image-space geometry', () => {
     const xs = build('XS'), xl = build('XL');
     assert.ok(xl.projectedChestPx > xs.projectedChestPx);
     assert.ok(xl.hemY > xs.hemY);
     assert.notDeepEqual(xs.polygons, xl.polygons);
     assert.ok(build('M', { ...body, chestCm: 110 }).projectedChestPx < build('M').projectedChestPx);
-    assert.ok(build('M', { ...body, heightCm: 190 }).hemY < build('M').hemY);
+    assert.ok(build('M', { ...body, heightCm: 185 }).hemY < build('M').hemY);
     assert.notDeepEqual(build('M', { ...body, waistCm: 90 }), build('M'));
 });
 test('selected hem position uses the measured inseam when one is available', () => {
@@ -161,10 +172,149 @@ test('coat and trench stay on the full-frame outerwear preprocessing route', asy
             points: geometry.defaults, confirmed: true
         });
         assert.deepEqual(prepared.metadata.preprocessing, {
-            id: 'outerwear-full-frame-v1', mode: 'outerwear', referenceCrop: null
+            id: 'outerwear-full-frame-v1', mode: 'outerwear', referenceCrop: null, bottomPaddingPx: 0
         });
         assert.equal(prepared.metadata.referenceScaleX, 1);
         assert.equal(prepared.metadata.referenceScaleY, 1);
+    }
+});
+
+test('trousers masks follow selected waist, hip, thigh, rise and full outseam rather than body inseam', async () => {
+    const product = catalog.getProduct('trousers');
+    const measurements = { heightCm: 165, waistCm: 60, hipCm: 80, thighCm: 36, inseamCm: 70 };
+    const assessment = assessRequest({ productId: 'trousers', size: 'M', measurements }, { forGeneration: true });
+    const args = {
+        product, garment: assessment.garment, body: assessment.measurements,
+        points: geometry.bottomDefaults, width: 768, height: 1024
+    };
+    const padding = geometry.bottomPadding(args);
+    assert.ok(padding > 0, 'long charted outseam must receive canvas below the feet');
+    const paddedHeight = args.height + padding;
+    const paddedPoints = Object.fromEntries(Object.entries(args.points).map(([key, point]) =>
+        [key, { x: point.x, y: point.y * args.height / paddedHeight }]));
+    const guide = geometry.build({ ...args, points: paddedPoints, height: paddedHeight });
+    assert.equal(guide.outseamCm, 106);
+    assert.equal(guide.inseamCm, 77);
+    assert.ok(guide.hemY > .96 * 1024, 'the hem follows the selected outseam, even below the shoe baseline');
+    assert.ok(guide.hemY < paddedHeight);
+    assert.ok(guide.hemBeyondSoleCm > 0, 'the measured outseam extends beyond this photo’s sole markers');
+    assert.equal(
+        guide.hemBeyondSoleCm,
+        Number(((guide.hemY - paddedPoints.feet.y * paddedHeight) / guide.pxPerCm).toFixed(1)),
+        'the displayed pooling allowance is derived from the hem-to-sole distance'
+    );
+    assert.equal(guide.crotchY, guide.waistY + (assessment.garment.lengthCm - assessment.garment.inseamCm) * guide.pxPerCm);
+    assert.equal(guide.hemFrontWidthPx, require('../server/public/fit-schematic-bottoms')
+        .legOpeningFrontProjection(assessment.garment.legOpeningCm) * guide.pxPerCm);
+    assert.equal(guide.method, 'idm-vton-manual-lower-body-mask-v3');
+    assert.equal(guide.target.length, 3, 'mask separately guides the waistband/seat and both legs');
+
+    const longerBodyInseam = geometry.build({
+        ...args,
+        body: { ...assessment.measurements, inseamCm: 88 },
+        points: paddedPoints,
+        height: paddedHeight
+    });
+    assert.deepEqual(longerBodyInseam.polygons, guide.polygons,
+        'the wearer’s inseam must not shorten or otherwise reshape charted garment length');
+
+    const tallerPerson = geometry.build({
+        ...args,
+        body: { ...assessment.measurements, heightCm: 185 }
+    });
+    assert.ok(tallerPerson.hemBeyondSoleCm < guide.hemBeyondSoleCm);
+    assert.ok(tallerPerson.hemBeyondSoleCm < 0,
+        'the same charted outseam ends above the sole markers for a taller person');
+});
+
+test('both trouser target masks stay straight below the knee and use only charted hem taper', () => {
+    const measurements = { heightCm: 165, waistCm: 60, hipCm: 80, thighCm: 36.1, inseamCm: 70 };
+    for (const productId of ['trousers', 'linen-trousers']) {
+        const selectedProduct = catalog.getProduct(productId);
+        const targetSeparations = {};
+        const sizes = ['XS', 'XL'].map(size => ({
+            size,
+            product: selectedProduct,
+            garment: selectedProduct.sizes.find(row => row.size === size),
+            body: measurements,
+            points: geometry.bottomDefaults,
+            width: 768,
+            height: 1024
+        }));
+        const padding = Math.max(...sizes.map(args => geometry.bottomPadding(args)));
+        const paddedHeight = 1024 + padding;
+        const points = Object.fromEntries(Object.entries(geometry.bottomDefaults).map(([key, point]) =>
+            [key, { x: point.x, y: point.y * 1024 / paddedHeight }]));
+
+        for (const args of sizes) {
+            const guide = geometry.build({ ...args, points, height: paddedHeight });
+            const ankleY = (points.ankleLeft.y + points.ankleRight.y) / 2 * paddedHeight;
+            targetSeparations[args.garment.size] = guide.targetKneeCenterSeparationPx;
+            for (let leg = 0; leg < 2; leg += 1) {
+                const target = polygonSections(guide.target[leg + 1]);
+                const erase = polygonSections(guide.erase[leg + 1]);
+                const targetKnee = sectionAt(target, guide.kneeY);
+                const targetAnkle = sectionAt(target, ankleY);
+                const targetHem = sectionAt(target, guide.hemY);
+                const eraseKnee = sectionAt(erase, guide.kneeY);
+                const eraseAnkle = sectionAt(erase, ankleY);
+
+                assert.ok(targetKnee && targetAnkle && targetHem);
+                assert.ok(Math.abs(targetKnee.centerX - targetAnkle.centerX) < 1e-6);
+                assert.ok(Math.abs(targetAnkle.centerX - targetHem.centerX) < 1e-6,
+                    `${productId} ${args.size} target leg must stay vertical below the knee`);
+                assert.ok(targetKnee.width >= targetHem.width);
+                assert.ok((targetKnee.width - targetHem.width) / targetKnee.width <= 0.061,
+                    `${productId} ${args.size} taper must remain within its chart's 4–6% thigh-to-opening change`);
+                assert.ok(Math.abs(eraseKnee.centerX - eraseAnkle.centerX) > 1,
+                    'source-erasure geometry must continue to follow the photographed ankle position');
+            }
+            const leftHem = sectionAt(polygonSections(guide.target[1]), guide.hemY);
+            const rightHem = sectionAt(polygonSections(guide.target[2]), guide.hemY);
+            const innerGap = rightHem.centerX - rightHem.width / 2 -
+                (leftHem.centerX + leftHem.width / 2);
+            assert.ok(innerGap >= guide.targetLegGapPx - 1e-6,
+                `${productId} ${args.garment.size} target legs must not merge below the shoes`);
+            assert.ok(guide.targetKneeCenterSeparationPx >
+                (points.kneeRight.x - points.kneeLeft.x) * 768,
+            `${productId} ${args.garment.size} target centers must make room for charted wide legs`);
+            assert.equal(guide.hemFrontWidthPx,
+                require('../server/public/fit-schematic-bottoms')
+                    .legOpeningFrontProjection(args.garment.legOpeningCm) * guide.pxPerCm);
+        }
+        assert.ok(targetSeparations.XL > targetSeparations.XS,
+            `${productId} XL target leg centers must spread farther than XS`);
+    }
+});
+
+test('both trouser references scale by selected hip and outseam and use cutout-specific preprocessing', async () => {
+    const source = await fs.readFile('server/public/media/collection/trousers-model.jpg');
+    const measurements = { heightCm: 165, waistCm: 60, hipCm: 80, thighCm: 36, inseamCm: 70 };
+    for (const productId of ['trousers', 'linen-trousers']) {
+        const item = catalog.getProduct(productId);
+        const reference = await fs.readFile(`server/public/${item.images.front}`);
+        const prepared = [];
+        for (const size of ['XS', 'M', 'XL']) {
+            const assessment = assessRequest({ productId, size, measurements }, { forGeneration: true });
+            prepared.push(await prepareSizeInputs({ buffer: source }, reference, assessment, {
+                points: geometry.bottomDefaults, confirmed: true
+            }));
+        }
+        for (const item of prepared) {
+            assert.equal(item.metadata.preprocessing.mode, 'bottoms');
+            assert.ok(item.metadata.preprocessing.referenceCrop);
+            assert.equal(item.metadata.method, 'idm-vton-manual-lower-body-mask-v3');
+            assert.ok(item.metadata.legOpeningCm > 0);
+            assert.equal(item.metadata.garmentMeasurements.legOpeningCm,
+                Math.round(item.metadata.garmentMeasurements.thighCm *
+                    catalog.getProduct(productId).legOpeningRatio * 10) / 10);
+        }
+        assert.ok(prepared[0].metadata.referenceScaleX < prepared[1].metadata.referenceScaleX);
+        assert.ok(prepared[1].metadata.referenceScaleX < prepared[2].metadata.referenceScaleX);
+        assert.ok(prepared[0].metadata.referenceScaleY < prepared[1].metadata.referenceScaleY);
+        assert.ok(prepared[1].metadata.referenceScaleY < prepared[2].metadata.referenceScaleY);
+        assert.notDeepEqual(prepared[0].mask, prepared[2].mask);
+        assert.notDeepEqual(prepared[0].garment.buffer, prepared[2].garment.buffer);
     }
 });
 
